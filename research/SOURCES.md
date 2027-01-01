@@ -47,3 +47,22 @@ in rough order of value per unit of effort:
 4. instagram via a managed provider (xpoz has a free tier, hikerapi ~$0.0006/request) — only if
    someone pays, and only logged-out public profiles.
 5. strava, goodreads (html), letterboxd full diary — cheap scrapes, low signal.
+
+## glossary research — 2027-01-01
+
+the vocabulary layer (`desk/glossary.py`, rendered to `research/GLOSSARY.md`) is built from pages
+that were actually fetched, not recalled. firecrawl v2 scrape and tavily search, both from the
+sandbox with keys.
+
+| page | via | what it gave |
+|---|---|---|
+| `merriam-webster.com/dictionary/situationship` | firecrawl | the dictionary definition, which is the floor for the core term |
+| `yougov.com/.../half-of-18-to-34-aged-americans-have-been-in-a-situationship` | firecrawl | base rates: 39% of adults, 50% of 18-34s, 55% started in person, 17% social media, 7% apps |
+| `theknot.com/content/gen-z-slang-dating-terms` | firecrawl | 41 terms with definitions, the bulk of the table |
+| `bebs.app/blog/gen-z-dating-slang-25-modern-dating-terms-explained` | firecrawl | the 2026 terms: solo-maxxing, pheromone-maxxing, 180-dating, shrekked, and the flag vocabulary |
+| `en.wikipedia.org/wiki/Glossary_of_2020s_slang` | firecrawl | cross-check only; the markdown strips the definition table, so nothing is cited from it |
+| `threema.com`, `revealchat.fr`, `vice.com`, `dbknews.com`, `merriam-webster.com/wordplay` | tavily | left on read, double texting, soft block, close friends, finsta |
+
+what is *not* in the glossary: terms that turned up only in low-authority listicles or in urban
+dictionary mirrors. the rule for a word is the rule for a signal, so if a term had no source worth
+citing it did not make the table.

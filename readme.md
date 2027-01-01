@@ -54,6 +54,8 @@ thesleuthbooth is an ai-powered voice intake desk that treats your 2 am overthin
 - **voice intake & triage:** low-latency conversational agent answers the line, extracts target handles, and maintains federal-agency composure while you spiral.
 - **cultural-context osint:** mid-call tool calling cross-references public digital footprints. detecting suspiciously enthusiastic commenting patterns, burner/spam account connections, spotify follower anomalies, and cryptic venmo timestamps.
 
+`desk/glossary.py` is the vocabulary layer: 45 sourced terms for how callers actually describe situationships, rendered to `research/GLOSSARY.md` and injected into the intake as grounding, because a caller's own words are the only ontology they will accept.
+
 ### market
 legacy systems like private investigators were not made for this era of gen z dating market. so we're essentially bridging the gap between traditional investigative services and the modern consumer's need for accessible, culturally relevant romantic intelligence.
 

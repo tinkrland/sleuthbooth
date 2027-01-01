@@ -4,8 +4,25 @@ from __future__ import annotations
 
 import json
 
-from . import llm
+from . import glossary, llm
 from .persona import SYSTEM
+
+VOCAB_NOTE = """vocabulary note, for you only, never read aloud. the caller used terms this desk has
+definitions for. use them to name the pattern in the caller's own language, once, then return to
+evidence. a word is not a finding.
+{terms}
+rule: where the note says caller report only, say that out loud when you lean on it."""
+
+
+def _vocabulary_note(grounding: list[dict]) -> str:
+    lines = []
+    for item in grounding:
+        lines.append(
+            f"- {item['term']} ({item['pattern']}: {item['pattern_means']}). "
+            f"read: {item['read']}. in public data: {item['signal']}."
+            + (f" route it through {item['route']}." if item["route"] else "")
+        )
+    return VOCAB_NOTE.format(terms="\n".join(lines))
 from .tools import TOOL_SPECS, IntakeDesk
 
 
@@ -18,6 +35,11 @@ class Desk:
 
     def say(self, caller_text: str, max_hops: int = 5) -> str:
         """one caller turn in, one desk turn out. tool calls resolve inline."""
+        grounding = glossary.read_for(caller_text)
+        if grounding:
+            self.messages.append({"role": "system", "content": _vocabulary_note(grounding)})
+            self.transcript.append({"role": "grounding", "terms": [item["term"] for item in grounding],
+                                    "patterns": [item["pattern"] for item in grounding]})
         self.messages.append({"role": "user", "content": caller_text})
         self.transcript.append({"role": "caller", "content": caller_text})
 
