@@ -83,6 +83,11 @@ python3 -m desk.chat                          # the intake call, in text
 python3 -m desk.webhook                       # http tool endpoint for vapi / elevenlabs
 ```
 
+the engine (the actual backend) is a headless osint service: fastapi gateway, celery fan-out,
+deterministic scoring, 24h dossier ttl. `uvicorn engine.api:app --port 8080` then
+`python3 -m engine.demo torvalds --depth surface`. contracts and measured latency:
+[spec-backend.md](spec-backend.md).
+
 architecture and the honest capability matrix: [spec.md](spec.md). what each source actually
 returns, probed: [research/SOURCES.md](research/SOURCES.md). what to put a phone number on:
 [research/VOICE_STACK.md](research/VOICE_STACK.md).
