@@ -16,6 +16,9 @@ while most cyber tools today focus on business intelligence, attack/defense for 
 
 organizations spend millions on threat intelligence and digital forensics to monitor their attack surface, yet individuals navigating modern dating are left completely defenseless against bad actors.
 
+<img width="1397" height="736" alt="image" src="https://github.com/user-attachments/assets/cd961f21-40f0-4034-a9c1-3635793bf5e9" />
+
+
 ### solution
 
 thesleuthbooth is the first situationship as a service (saas) platform built at the intersection of offensive osint and conversational ai.
