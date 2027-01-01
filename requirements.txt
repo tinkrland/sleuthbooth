@@ -1,0 +1,10 @@
+# engine (the osint backend)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+celery>=5.4
+redis>=5.0
+fakeredis>=2.23
+psycopg[binary]>=3.2   # postgres + pgvector path
+maigret>=0.5           # 2500-site username enumeration
+holehe>=1.61           # email registration lookup

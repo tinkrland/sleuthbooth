@@ -1,0 +1,173 @@
+"""threat score. deterministic, auditable, and allowed to say "insufficient".
+
+every point comes from an indicator with an id, a weight and evidence. an indicator
+without evidence is not counted, and a case with no live source returns a null score
+rather than a flattering zero. the number is a conversation opener, not a verdict.
+"""
+
+from __future__ import annotations
+
+from ..schemas import Dossier, Indicator, Score
+
+WEIGHTS = {
+    "hidden_alt_account": 25,
+    "email_linked_dating_app": 20,
+    "co_watch_off_baseline": 18,
+    "burner_new_follow": 15,
+    "late_night_activity": 12,
+    "co_watch_in_window": 10,
+    "unfollow_burst": 8,
+    "account_freshness": 8,
+    "multi_platform_presence": 5,
+}
+
+BANDS = ((0, 24, "clear"), (25, 54, "elevated"), (55, 100, "high"))
+
+DATING_HINTS = {
+    "hinge", "tinder", "bumble", "grindr", "okcupid", "feeld", "happn", "badoo",
+    "coffee meets bagel", "plenty of fish", "onlyfans", "ashleymadison",
+}
+
+
+def _band(value: int) -> str:
+    for low, high, name in BANDS:
+        if low <= value <= high:
+            return name
+    return "high"
+
+
+def compute(dossier: Dossier) -> Score:
+    indicators: list[Indicator] = []
+
+    def add(ioc: str, label: str, evidence: list[str]) -> None:
+        evidence = [e for e in evidence if e]
+        if not evidence:
+            return  # no evidence, no points. this is the rule that keeps the score honest
+        indicators.append(Indicator(id=ioc, label=label, weight=WEIGHTS[ioc], evidence=evidence[:6]))
+
+    live = [e for e in dossier.source_audit if e.status == "live"]
+    resolved = bool(dossier.surface and dossier.surface.resolved)
+    # a collector that ran and found nobody is not coverage. an identifier has to resolve
+    # to something before a zero means anything at all.
+    has_identity = resolved or any(e.confidence == "confirmed" for e in dossier.entities)
+    if not live or not has_identity:
+        return Score(
+            value=None, band="insufficient", confidence="unavailable",
+            rationale=(
+                "collectors ran but no identifier resolved to a public profile, so there is nothing to score. "
+                "a zero here would be a lie about a person the desk never found."
+            ),
+            indicators=[],
+        )
+
+    for signal in dossier.signals:
+        observed = signal.observed
+
+        if signal.kind == "email_registration":
+            registered = [str(s).lower() for s in (observed.get("registered_on") or [])]
+            sensitive = [s for s in registered if s in DATING_HINTS]
+            if sensitive:
+                add("email_linked_dating_app",
+                    f"email registered on {len(sensitive)} dating-shaped platform(s)",
+                    [f"{observed.get('email')} -> {', '.join(sensitive)}"])
+            if observed.get("registered_count", 0) >= 25:
+                add("hidden_alt_account",
+                    f"{observed.get('registered_count')} platform registrations under one email",
+                    [f"{observed.get('email')} -> {observed.get('registered_count')} sites"])
+
+        if signal.kind == "username_presence":
+            sites = [str(s).lower() for s in (observed.get("sites") or [])]
+            sensitive = [s for s in sites if s in DATING_HINTS]
+            if sensitive:
+                add("hidden_alt_account",
+                    "username claimed on a dating-shaped platform",
+                    [f"{observed.get('handle')} -> {', '.join(sensitive)}"])
+            if observed.get("profiles_found", 0) >= 8:
+                add("multi_platform_presence",
+                    f"{observed['profiles_found']} public profiles under one handle",
+                    [f"sites: {', '.join(sites[:8])}"])
+
+        if signal.kind == "temporal_cooccurrence":
+            pairs = observed.get("pairs") or []
+            if pairs:
+                add("co_watch_in_window",
+                    f"{observed.get('pair_count')} co-watch(es) inside {observed.get('window_hours')}h with "
+                    f"{observed.get('with')}",
+                    [f"{p.get('film')} delta {p.get('delta_hours')}h" for p in pairs[:4]])
+
+        if signal.kind == "off_baseline_co_watch":
+            add("co_watch_off_baseline",
+                "co-watched title sits outside the target's own logged taste",
+                [f"{film}" for film in (observed.get("films") or [])])
+
+        if signal.kind == "new_follows":
+            burners = observed.get("burner_candidates") or []
+            if burners:
+                add("burner_new_follow",
+                    f"{len(burners)} new follow(s) with burner shape",
+                    [f"@{b.get('handle')} ({', '.join(b.get('reasons') or [])})" for b in burners[:4]])
+
+        if signal.kind == "unfollows" and observed.get("count", 0) >= 3:
+            add("unfollow_burst", f"{observed['count']} accounts dropped since last snapshot",
+                [f"@{h}" for h in (observed.get("removed") or [])[:5]])
+
+        share = observed.get("late_night_share")
+        if isinstance(share, (int, float)) and share >= 0.3 and signal.worker != "baseline":
+            add("late_night_activity",
+                f"{round(float(share) * 100)}% of sampled activity falls between 01:00 and 04:00",
+                [signal.url or f"{signal.worker}:{signal.kind}"])
+
+    surface = dossier.surface
+    if surface and surface.account_created:
+        import datetime as dt
+
+        try:
+            age = (dt.datetime.now(dt.timezone.utc)
+                   - dt.datetime.fromisoformat(surface.account_created.replace("Z", "+00:00"))).days
+            if age <= 120:
+                add("account_freshness", f"primary account is {age} days old", [surface.avatar_url or "tier-1 surface"])
+        except ValueError:
+            pass
+
+    if not indicators:
+        return Score(
+            value=0, band="clear", confidence="confirmed",
+            rationale="live sources returned data and nothing crossed a threshold. absence of signals is a finding, "
+                      "not a promise.",
+            indicators=[],
+        )
+
+    raw = sum(i.weight for i in indicators)
+    value = min(100, raw)
+    top = sorted(indicators, key=lambda i: -i.weight)[:3]
+    rationale = (
+        f"{len(indicators)} indicator(s) summing to {raw}, capped at {value}. "
+        f"strongest: " + "; ".join(f"{i.label} (+{i.weight})" for i in top) + "."
+    )
+    return Score(value=value, band=_band(value), confidence="confirmed", rationale=rationale,
+                 indicators=indicators)
+
+
+VERDICTS = {
+    "high": (
+        "the file supports a hard conversation, not a conclusion. the pattern is consistent and it is "
+        "documented. ask the direct question, in daylight, in writing, once."
+    ),
+    "elevated": (
+        "there is a pattern and it is thin in places. one indicator is doing most of the work. "
+        "the honest next step is one direct question, not another sweep."
+    ),
+    "clear": (
+        "nothing crossed a threshold on public data. if the instinct persists, the evidence is not public, "
+        "and no amount of reconnaissance will substitute for asking."
+    ),
+    "insufficient": (
+        "the desk could not see enough to score this. any number here would be manufactured."
+    ),
+}
+
+
+def verdict(score: Score) -> str:
+    body = VERDICTS.get(score.band, VERDICTS["insufficient"])
+    return (f"{body} score {score.value if score.value is not None else 'null'}/100 ({score.band}). "
+            "we do not predict your future. we investigate your present.")
