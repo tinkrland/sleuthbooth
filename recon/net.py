@@ -78,3 +78,57 @@ def fetch(
             pass
 
     return data if as_json else raw
+
+
+def fetch_bytes(
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    ua: str = API_UA,
+    cache: bool = True,
+    timeout: int = TIMEOUT,
+) -> tuple[bytes, str]:
+    """binary GET. returns (bytes, mime). fetch() decodes to text and destroys images,
+    which is exactly how the vision worker got a 400 the first time."""
+    import base64
+
+    key = _cache_path("bytes:" + url, ua)
+    if cache and os.path.exists(key):
+        try:
+            blob = json.load(open(key))
+            if time.time() - blob["t"] < CACHE_TTL:
+                return base64.b64decode(blob["b64"]), blob["mime"]
+        except Exception:
+            pass
+
+    req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "image/*,*/*", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+            mime = resp.headers.get_content_type() or "application/octet-stream"
+    except urllib.error.HTTPError as exc:
+        raise FetchError(url, exc.code, exc.reason or "") from exc
+    except urllib.error.URLError as exc:
+        raise FetchError(url, None, str(exc.reason)) from exc
+
+    mime = _sniff_mime(raw, mime)
+    if cache:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        try:
+            with open(key, "w") as fh:
+                json.dump({"t": time.time(), "mime": mime, "b64": base64.b64encode(raw).decode()}, fh)
+        except OSError:
+            pass
+    return raw, mime
+
+
+def _sniff_mime(raw: bytes, fallback: str) -> str:
+    if raw[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return fallback if fallback.startswith("image/") else "image/jpeg"

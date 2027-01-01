@@ -16,25 +16,14 @@ def _local(tag: str) -> str:
     return tag.split("}")[-1]
 
 
-def collect(docket: Docket, handle: str) -> None:
+def fetch_entries(handle: str) -> tuple[str, list[dict]]:
+    """parse a public rss feed into watch entries. raises on network or xml failure."""
     url = f"https://letterboxd.com/{handle}/rss/"
-    try:
-        raw = fetch(url, ua=BROWSER_UA)
-    except Exception as exc:
-        docket.blocked(NAME, str(exc), f"https://letterboxd.com/{handle}/")
-        return
-
-    try:
-        root = ET.fromstring(raw)
-    except ET.ParseError as exc:
-        docket.blocked(NAME, f"bad xml: {exc}", url)
-        return
-
+    raw = fetch(url, ua=BROWSER_UA)
+    root = ET.fromstring(raw)
     channel = root.find("channel")
     if channel is None:
-        docket.blocked(NAME, "no channel in feed", url)
-        return
-
+        raise ValueError("no channel in feed")
     title = (channel.findtext("title") or "").strip()
     entries = []
     for item in channel.findall("item"):
@@ -51,6 +40,16 @@ def collect(docket: Docket, handle: str) -> None:
                 "link": fields.get("link"),
             }
         )
+    return title, entries
+
+
+def collect(docket: Docket, handle: str) -> None:
+    url = f"https://letterboxd.com/{handle}/rss/"
+    try:
+        title, entries = fetch_entries(handle)
+    except Exception as exc:
+        docket.blocked(NAME, str(exc), f"https://letterboxd.com/{handle}/")
+        return
 
     if not entries:
         docket.blocked(NAME, "feed returned no entries (private or empty)", url)
