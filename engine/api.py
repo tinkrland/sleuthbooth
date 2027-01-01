@@ -1,0 +1,175 @@
+"""fastapi gateway. stateless routing, tier-1 in the budget, everything else dispatched.
+
+    uvicorn engine.api:app --reload --port 8080
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import secrets
+import time
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+
+from recon.sources import CAPABILITY
+
+from . import config, queue
+from .persistence.graph import graph
+from .schemas import (CaseStatus, Dossier, IntelResponse, Progress, StartRequest, StartResponse,
+                      Surface)
+from .store import store
+from .workers import surface as surface_worker
+
+app = FastAPI(title="thesleuthbooth engine", version="0.1", docs_url="/docs")
+
+SLUG = re.compile(r"[^a-z0-9]+")
+
+
+def new_case_id(seed: str) -> str:
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d")
+    slug = SLUG.sub("", seed.lower())[:12] or "unknown"
+    return f"SB-{stamp}-{slug}-{secrets.token_hex(3)}"
+
+
+def expires_at(ttl_s: int) -> str:
+    return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=ttl_s)).isoformat(timespec="seconds")
+
+
+@app.get("/healthz")
+def healthz() -> dict:
+    return {"ok": True, "mode": config.report_mode(), "graph": graph().stats(),
+            "store": store().backend, "workers": queue.WORKERS}
+
+
+@app.get("/api/capabilities")
+def capabilities() -> dict:
+    """what the engine can and cannot reach, in the same language the dossier uses."""
+    return {
+        "osint": {name: {"status": status, "gives": gives, "why_not": why}
+                  for name, (status, gives, why) in CAPABILITY.items()},
+        "workers": queue.WORKERS,
+        "mode": config.report_mode(),
+    }
+
+
+@app.post("/api/cases/start", response_model=StartResponse)
+def start_case(request: StartRequest) -> StartResponse:
+    started = time.time()
+    seed = request.seed.strip().lstrip("@")
+    if not seed:
+        raise HTTPException(status_code=422, detail="seed is required")
+
+    ttl = min(request.case_ttl_s or config.CASE_TTL, config.CASE_TTL)
+    case_id = new_case_id(seed)
+
+    # ---- tier 1: synchronous, budgeted, never blocks on a slow probe ----------
+    surface: Surface = surface_worker.resolve(seed, budget_ms=config.TIER1_BUDGET_MS)
+    if "@" in seed and not surface.resolved:
+        surface.seed = seed
+
+    dossier = Dossier(
+        case_id=case_id,
+        status="running",
+        created_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        expires_at=expires_at(ttl),
+        mode=config.report_mode(),
+        subject={
+            "seed": seed,
+            "seed_type": request.seed_type,
+            "candidates": request.candidates,
+            "depth": request.depth,
+            "playlist_ids": request.playlist_ids,
+            "social_sources": request.social_sources,
+            "window_hours": config.CO_WATCH_WINDOW_HOURS,
+        },
+        surface=surface,
+        progress=Progress(total=len(queue.WORKERS), done=0,
+                          workers={name: "queued" for name in queue.WORKERS}),
+        timings_ms={"tier1": surface.latency_ms or 0},
+    )
+    store().save(dossier, ttl_s=ttl)
+
+    params = {
+        "seed": seed,
+        "seed_type": request.seed_type,
+        "handle": surface.handle or seed,
+        "bio": surface.bio or "",
+        "avatar_url": surface.avatar_url,
+        "candidates": request.candidates,
+        "depth": request.depth,
+        "playlist_ids": request.playlist_ids,
+        "social_sources": request.social_sources,
+        "window_hours": config.CO_WATCH_WINDOW_HOURS,
+    }
+    dispatched = queue.dispatch(case_id, params)
+
+    dossier.timings_ms["tier1_total"] = int((time.time() - started) * 1000)
+    store().mutate(case_id, lambda d: d)
+
+    return StartResponse(
+        case_id=case_id,
+        status="running",
+        expires_at=dossier.expires_at,
+        dispatched=dispatched,
+        surface=surface,
+        poll=f"/api/cases/{case_id}/intel",
+    )
+
+
+@app.get("/api/cases/{case_id}/intel", response_model=IntelResponse)
+def case_intel(case_id: str) -> IntelResponse:
+    dossier = store().load(case_id)
+    if dossier is None:
+        raise HTTPException(status_code=404, detail="case not found or expired (24h ttl)")
+    return IntelResponse(case_id=case_id, status=dossier.status, progress=dossier.progress, dossier=dossier)
+
+
+@app.get("/api/cases/{case_id}/dossier.json")
+def case_dossier(case_id: str):
+    dossier = store().load(case_id)
+    if dossier is None:
+        raise HTTPException(status_code=404, detail="case not found or expired")
+    return JSONResponse(dossier.model_dump())
+
+
+@app.get("/api/cases/{case_id}/briefing")
+def case_briefing(case_id: str):
+    """plain text, ready for any voice synthesizer. no markdown, no json."""
+    from fastapi.responses import PlainTextResponse
+
+    from .analysis.payload import plain_text
+
+    dossier = store().load(case_id)
+    if dossier is None:
+        raise HTTPException(status_code=404, detail="case not found or expired")
+    return PlainTextResponse(plain_text(dossier))
+
+
+@app.get("/api/cases/{case_id}/ttl")
+def case_ttl(case_id: str) -> dict:
+    remaining = store().ttl_remaining(case_id)
+    if remaining is None:
+        raise HTTPException(status_code=404, detail="case not found or expired")
+    return {"case_id": case_id, "ttl_remaining_s": remaining, "policy": "24h hard ttl, no extension"}
+
+
+@app.delete("/api/cases/{case_id}")
+def purge_case(case_id: str) -> dict:
+    """opsec hygiene: the caller can make the file disappear early."""
+    if store().load(case_id) is None:
+        raise HTTPException(status_code=404, detail="case not found")
+    store().purge(case_id)
+    return {"purged": case_id}
+
+
+@app.post("/api/cases/{case_id}/resynthesize")
+def resynthesize(case_id: str) -> dict:
+    """re-run the join without re-running collection. used after a second snapshot."""
+    from .analysis.synthesize import synthesize
+
+    if store().load(case_id) is None:
+        raise HTTPException(status_code=404, detail="case not found")
+    result = synthesize(case_id)
+    return {"case_id": case_id, "score": (result or {}).get("score", {}).get("value")}

@@ -1,0 +1,124 @@
+"""the dossier contract. this is the only thing clients depend on: a voice agent,
+a cli, a dashboard, or a webhook all read this json and nothing else.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+Confidence = Literal["confirmed", "partial", "blocked", "unavailable"]
+CaseStatus = Literal["running", "complete", "partial", "failed"]
+Band = Literal["clear", "elevated", "high", "insufficient"]
+
+
+class StartRequest(BaseModel):
+    seed: str = Field(description="username, handle, display name, email, or profile url")
+    seed_type: Literal["username", "email", "url", "auto"] = "auto"
+    candidates: list[str] = Field(
+        default_factory=list,
+        description="third-party handles to correlate against (the recurring name in his posts)",
+    )
+    playlist_ids: list[str] = Field(default_factory=list, description="public spotify playlist ids to read added_at from")
+    social_sources: list[str] = Field(default_factory=lambda: ["bluesky", "github"])
+    depth: Literal["surface", "standard", "deep"] = "standard"
+    case_ttl_s: int | None = Field(default=None, description="override the 24h default, never above it")
+
+
+class Entity(BaseModel):
+    kind: Literal["handle", "email", "profile", "person"]
+    value: str
+    source: str
+    url: str | None = None
+    confidence: Confidence = "confirmed"
+    discovered_via: str = "seed"
+
+
+class Signal(BaseModel):
+    worker: str
+    kind: str
+    observed: dict[str, Any]
+    url: str | None = None
+    confidence: Confidence = "confirmed"
+    note: str = ""
+
+
+class Indicator(BaseModel):
+    id: str
+    label: str
+    weight: int
+    evidence: list[str] = Field(default_factory=list)
+    capped: bool = False
+
+
+class Score(BaseModel):
+    value: int | None
+    band: Band
+    confidence: Confidence
+    rationale: str
+    indicators: list[Indicator] = Field(default_factory=list)
+
+
+class SourceAuditEntry(BaseModel):
+    source: str
+    status: Literal["live", "needs-key", "blocked", "unavailable", "error"]
+    detail: str = ""
+
+
+class Progress(BaseModel):
+    total: int = 0
+    done: int = 0
+    workers: dict[str, str] = Field(default_factory=dict)  # worker -> queued|running|done|error
+    elapsed_ms: int | None = None
+
+
+class Surface(BaseModel):
+    """tier 1. everything in here is served in under 800ms or not at all."""
+    seed: str
+    resolved: bool = False
+    handle: str | None = None
+    display_name: str | None = None
+    bio: str | None = None
+    avatar_url: str | None = None
+    avatar_tags: list[str] = Field(default_factory=list)
+    avatar_tags_cached: bool = False
+    followers: int | None = None
+    account_created: str | None = None
+    sources: list[str] = Field(default_factory=list)
+    latency_ms: int | None = None
+
+
+class Dossier(BaseModel):
+    case_id: str
+    status: CaseStatus = "running"
+    created_at: str
+    expires_at: str
+    mode: dict[str, Any] = Field(default_factory=dict)
+    subject: dict[str, Any] = Field(default_factory=dict)
+    surface: Surface | None = None
+    progress: Progress = Field(default_factory=Progress)
+    entities: list[Entity] = Field(default_factory=list)
+    signals: list[Signal] = Field(default_factory=list)
+    score: Score | None = None
+    verdict: str | None = None
+    source_audit: list[SourceAuditEntry] = Field(default_factory=list)
+    timings_ms: dict[str, int] = Field(default_factory=dict)
+    prior_lore: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class StartResponse(BaseModel):
+    """what POST /api/cases/start returns. tier-1 only, always under budget."""
+    case_id: str
+    status: CaseStatus
+    expires_at: str
+    dispatched: list[str]
+    surface: Surface
+    poll: str
+
+
+class IntelResponse(BaseModel):
+    case_id: str
+    status: CaseStatus
+    progress: Progress
+    dossier: Dossier
