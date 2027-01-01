@@ -56,6 +56,17 @@ def plain_text(dossier: Dossier) -> str:
                 f"email trail: {signal.observed.get('email')} is registered on "
                 + ", ".join(signal.observed["sensitive"][:4]) + "."
             )
+        if signal.kind == "unlisted_public_playlist":
+            names = [p.get("name") or p.get("id") for p in (signal.observed.get("playlists") or [])]
+            lines.append(
+                f"spotify: {signal.observed.get('count')} public playlist(s) exist that are not published to the "
+                "profile, including " + ", ".join(str(n) for n in names[:3]) + "."
+            )
+        if signal.kind == "playlist_collaborator":
+            lines.append(
+                f"shared playlist: {signal.observed.get('account')} added "
+                f"{signal.observed.get('tracks_added')} track(s) to {signal.observed.get('playlist')}."
+            )
         if signal.kind == "baseline_established":
             lines.append("first file on this subject: baseline stored, no deviation to report yet.")
 

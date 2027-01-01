@@ -70,7 +70,7 @@ client ──▶ engine/api.py (fastapi, stateless)
 |---|---|---|
 | `footprint` | `maigret --top-sites N` (2,500 sites at depth `deep`) + `holehe` for each harvested email | both are rate limited from datacenter ips. maigret reported 0 error lines on a 40-site run and heavy bot-protection on larger ones. absence is not proof. |
 | `letterboxd` | rss `pubDate` for both parties, `abs(t1-t2) <= 6h` join, plus same-day fallback on `watchedDate` | `pubDate` is each user's local diary time, so the delta carries a timezone offset. it narrows a window, it does not prove a sofa. |
-| `spotify` | client-credentials token, `/playlists/{id}/tracks` `added_at` histogram, late-night share | needs `SPOTIFY_CLIENT_ID` / `SECRET`. no follower list, no private listening, no profile a user has not published. |
+| `spotify` | resolves the account from the seed, then enumerates playlists itself: profile listing, owner-filtered `/search`, browser scrape, caller ids as a last resort. then `added_at` histograms and `added_by` contributors | needs `SPOTIFY_CLIENT_ID` / `SECRET`. `/users/{id}/playlists` returns 403 on apps created after nov 2024, which is expected. no follower list, no private listening. |
 | `social_diff` | bluesky `getFollows` + github `/following` snapshots, set difference vs the stored snapshot, burner heuristic | instagram and venmo have no public route. the playwright path is described and not installed; nothing here pretends otherwise. |
 | `vision` | nebius `Nemotron-3.5-Super-VL` on the avatar, asked for cliches only | tags are a vibe check on a photo, filed as `partial`, cached forever keyed by avatar url |
 
@@ -85,11 +85,13 @@ a concrete observation contributes nothing.
 | ioc | weight |
 |---|---|
 | hidden alt account | 25 |
+| public playlist kept off the profile | 14 |
 | email linked to a dating-shaped platform | 20 |
 | co-watch outside the target's own taste | 18 |
 | new follow with burner shape | 15 |
 | late-night activity share >= 30% | 12 |
 | co-watch inside the window | 10 |
+| outside account adding tracks to a shared playlist | 8 |
 | unfollow burst | 8 |
 | account younger than 120 days | 8 |
 | 8+ public profiles under one handle | 5 |
@@ -101,6 +103,26 @@ to print one.
 `analysis/baseline.py` compares a target only to themselves over time: stored watch baseline,
 jaccard shift, late-night share delta. first case on a subject stores the baseline and says
 so instead of manufacturing a deviation.
+
+### spotify discovery, because publishing is not visibility
+
+a playlist can be public and still absent from a profile: `profile visibility -> playlists`
+is a separate toggle from `public`. so playlist ids are never required from the caller.
+
+```
+1. /users/{id}/playlists      what the profile shows          (403 is normal on new apps)
+2. /search?type=playlist      the only route to a public playlist that was never published;
+                              query the handle and display name, keep owner.id == subject
+3. profile page scrape        js shell, so playwright-only, reported unavailable when absent
+4. caller-supplied ids        still accepted, no longer needed
+```
+
+`inventory()` merges those routes and sets `listed_on_profile`. anything found by 2 or 4 but
+missing from 1 is flagged, scored at 14, and called out in the briefing: a public playlist the
+subject chose not to put on their profile is a deliberate act, not an oversight.
+
+the anonymous web token (`open.spotify.com/get_access_token`) is blocked from datacenter ips
+with `403 URL Blocked`, so there is no keyless path. a client id is the entry fee.
 
 ## persistence
 

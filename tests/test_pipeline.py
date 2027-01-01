@@ -13,6 +13,7 @@ from engine.analysis import baseline, threat_score
 from engine.schemas import Dossier, Entity, Signal, SourceAuditEntry, Surface
 from engine.store import CaseStore
 from engine.workers.letterboxd import co_occurrences
+from engine.workers.spotify import account_from_seed, inventory
 from engine.workers.social_diff import burner_score
 
 TARGET = [
@@ -158,6 +159,55 @@ class _FakeGraph:
 
     def put_baseline(self, key, metric, payload):
         self.baselines[(key, metric)] = payload
+
+
+class TestSpotifyDiscovery(unittest.TestCase):
+    """the point of the worker: a public playlist can be missing from the profile,
+    because publishing to profile is a separate toggle from visibility."""
+
+    def test_seed_forms_resolve_to_a_user_id(self):
+        self.assertEqual(account_from_seed("https://open.spotify.com/user/tyler?si=abc")[0], "tyler")
+        self.assertEqual(account_from_seed("spotify:user:tyler")[0], "tyler")
+        self.assertEqual(account_from_seed("@tyler")[0], "tyler")  # @-prefixed handle, not an email
+        self.assertIsNone(account_from_seed("tyler@example.com")[0])
+
+    def test_public_but_unpublished_playlist_is_flagged(self):
+        listed = [{"id": "AAA", "name": "gym", "discovered_via": "profile"}]
+        found = [{"id": "BBB", "name": "sad girl hours", "discovered_via": "search:tyler"}]
+        merged = {p["id"]: p for p in inventory(listed, found, [])}
+        self.assertTrue(merged["AAA"]["listed_on_profile"])
+        self.assertFalse(merged["BBB"]["listed_on_profile"])
+        self.assertEqual(merged["BBB"]["discovered_via"], "search:tyler")
+
+    def test_playlist_in_both_routes_is_not_double_counted(self):
+        listed = [{"id": "AAA", "name": "gym", "discovered_via": "profile"}]
+        found = [{"id": "AAA", "name": "gym", "discovered_via": "search:tyler"}]
+        merged = inventory(listed, found, [])
+        self.assertEqual(len(merged), 1)
+        self.assertTrue(merged[0]["listed_on_profile"])
+
+    def test_caller_ids_still_work_but_are_not_required(self):
+        merged = inventory([], [], ["CCC"])
+        self.assertEqual(merged[0]["id"], "CCC")
+        self.assertFalse(merged[0]["listed_on_profile"])
+        self.assertEqual(inventory([], [], []), [])
+
+    def test_unlisted_playlist_scores(self):
+        signals = [Signal(worker="spotify", kind="unlisted_public_playlist",
+                          observed={"count": 1, "playlists": [{"name": "sad girl hours", "id": "BBB",
+                                                                "found_via": "search:tyler"}]})]
+        score = threat_score.compute(_dossier(signals=signals))
+        self.assertEqual(score.value, 14)
+        self.assertEqual(score.indicators[0].id, "unlisted_public_playlist")
+
+    def test_collaborators_are_one_indicator_not_five(self):
+        signals = [Signal(worker="spotify", kind="playlist_collaborator",
+                          observed={"account": "sophia", "playlist": "shared", "tracks_added": 3}),
+                   Signal(worker="spotify", kind="playlist_collaborator",
+                          observed={"account": "sophia", "playlist": "other", "tracks_added": 1})]
+        score = threat_score.compute(_dossier(signals=signals))
+        self.assertEqual(score.value, 8)
+        self.assertEqual(len(score.indicators), 1)
 
 
 class TestCaseStoreTTL(unittest.TestCase):

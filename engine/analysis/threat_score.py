@@ -15,7 +15,9 @@ WEIGHTS = {
     "co_watch_off_baseline": 18,
     "burner_new_follow": 15,
     "late_night_activity": 12,
+    "unlisted_public_playlist": 14,
     "co_watch_in_window": 10,
+    "playlist_collaborator": 8,
     "unfollow_burst": 8,
     "account_freshness": 8,
     "multi_platform_presence": 5,
@@ -59,6 +61,8 @@ def compute(dossier: Dossier) -> Score:
             ),
             indicators=[],
         )
+
+    collaborators: list[str] = []
 
     for signal in dossier.signals:
         observed = signal.observed
@@ -107,6 +111,15 @@ def compute(dossier: Dossier) -> Score:
                     f"{len(burners)} new follow(s) with burner shape",
                     [f"@{b.get('handle')} ({', '.join(b.get('reasons') or [])})" for b in burners[:4]])
 
+        if signal.kind == "unlisted_public_playlist" and observed.get("playlists"):
+            add("unlisted_public_playlist",
+                f"{observed.get('count', len(observed['playlists']))} public playlist(s) kept off the profile",
+                [f"{p.get('name') or p.get('id')} (found via {p.get('found_via')})"
+                 for p in observed["playlists"][:4]])
+
+        if signal.kind == "playlist_collaborator":
+            collaborators.append(f"{observed.get('account')} on {observed.get('playlist')}")
+
         if signal.kind == "unfollows" and observed.get("count", 0) >= 3:
             add("unfollow_burst", f"{observed['count']} accounts dropped since last snapshot",
                 [f"@{h}" for h in (observed.get("removed") or [])[:5]])
@@ -116,6 +129,10 @@ def compute(dossier: Dossier) -> Score:
             add("late_night_activity",
                 f"{round(float(share) * 100)}% of sampled activity falls between 01:00 and 04:00",
                 [signal.url or f"{signal.worker}:{signal.kind}"])
+
+    if collaborators:
+        add("playlist_collaborator", f"{len(collaborators)} outside account(s) adding tracks to shared playlists",
+            collaborators[:5])
 
     surface = dossier.surface
     if surface and surface.account_created:
