@@ -69,3 +69,20 @@ so you no longer have to ask the universe if he's the one. the universe has been
 sincerely, the autistic friend who doesn't for a second believe "situationships" are anything but wishful thinking but as a girlsgirl is forced to validate this in groupchats every time and put pattern recognition spidey senses to use.
 
 while i have no respect for the institution of situationships, i'm externalising the delulumaxxing yap to be absorbed and dealt with by a neutral, non-judgmental customer service experience to avoid pulling my hair out explaining the "situation" in *situation*ship is that he just doesn't like you very much.
+
+---
+
+## // running the desk
+
+the desk is real. the voice is not wired to a phone number yet.
+
+```
+python3 -m recon.cli torvalds                 # collection only
+python3 -m recon.cli torvalds --brief         # + situation report
+python3 -m desk.chat                          # the intake call, in text
+python3 -m desk.webhook                       # http tool endpoint for vapi / elevenlabs
+```
+
+architecture and the honest capability matrix: [spec.md](spec.md). what each source actually
+returns, probed: [research/SOURCES.md](research/SOURCES.md). what to put a phone number on:
+[research/VOICE_STACK.md](research/VOICE_STACK.md).
