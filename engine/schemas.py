@@ -30,7 +30,7 @@ class StartRequest(BaseModel):
 
 
 class Entity(BaseModel):
-    kind: Literal["handle", "email", "profile", "person"]
+    kind: Literal["handle", "email", "profile", "person", "google_account"]
     value: str
     source: str
     url: str | None = None

@@ -72,7 +72,7 @@ client ──▶ engine/api.py (fastapi, stateless)
 | worker | real mechanism | honest limit |
 |---|---|---|
 | `pivot` (stage 1) | `maigret --top-sites N` (2,500 sites at depth `deep`) **and** `sherlock` concurrently, handle permutations (`tyler_`, `nottyler`), then a bounded crawl of link-in-bio pages (`linktr.ee`, `beacons.ai`, `carrd.co`, `stan.store`) for outbound platform handles and addresses | both enumerators are rate limited from datacenter ips. a variant that resolves is a candidate, not the same person. the crawl stops at `max_depth` / `max_nodes`. absence is not proof. sherlock 0.16 claimed 119 sites for one well-known handle, so its hits are filed `partial` and never count toward multi-platform presence on their own. |
-| `email_recon` (stage 2) | `holehe` on every address stage 1 harvested, plus `ghunt` when `GHUNT_COOKIES` exists | holehe is loud from datacenter ips, so a negative is not proof. ghunt needs an authenticated google session, which the desk will not manufacture, so it reports `needs-key` |
+| `email_recon` (stage 2) | `holehe` on every address stage 1 harvested, plus `ghunt email <addr> --json` when a session is present | holehe is loud from datacenter ips, so a negative is not proof. ghunt needs an authenticated google session, which the desk will not manufacture, so it reports `needs-key` until one is handed over |
 | `letterboxd` | rss `pubDate` for both parties, `abs(t1-t2) <= 6h` join, plus same-day fallback on `watchedDate` | `pubDate` is each user's local diary time, so the delta carries a timezone offset. it narrows a window, it does not prove a sofa. |
 | `spotify` | resolves the account from the seed, then enumerates playlists itself: profile listing, owner-filtered `/search`, browser scrape, caller ids as a last resort. then `added_at` histograms and `added_by` contributors | needs `SPOTIFY_CLIENT_ID` / `SECRET`. `/users/{id}/playlists` returns 403 on apps created after nov 2024, which is expected. no follower list, no private listening. |
 | `social_diff` | bluesky `getFollows` + github `/following` snapshots, set difference vs the stored snapshot, burner heuristic | instagram and venmo have no public route. the playwright path is described and not installed; nothing here pretends otherwise. |
@@ -102,6 +102,23 @@ a concrete observation contributes nothing.
 | unfollow burst | 8 |
 | account younger than 120 days | 8 |
 | 8+ public profiles under one handle | 5 |
+
+### handing ghunt a session
+
+ghunt 2.x reads one base64 blob from `<HOME>/.malfrats/ghunt/creds.m`: cookies, osids and
+an android master token, all belonging to a real google account. the worker takes it either
+way, and materialises it into a throwaway home that is deleted after the run:
+
+```bash
+GHUNT_CREDS_B64=<blob from the GHunt Companion extension>   # simplest
+GHUNT_CREDS_FILE=/path/to/creds.m                           # or point at ghunt's own file
+```
+
+the session belongs to the operator, never to the target, and it grants that account a lot
+(ghunt's own warning compares the master token to a password), so a throwaway google account
+is the right one to burn. google invalidates these sessions regularly; when it does, ghunt
+exits non-zero with `master token is invalid` and the audit carries that line verbatim
+instead of a silent zero.
 
 `domain-ontology.md` carries the gate for each one, and a test fails if the two drift apart.
 

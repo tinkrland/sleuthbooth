@@ -8,6 +8,7 @@ score is deterministic, which is what makes any of this arguable.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import pathlib
 import re
 import unittest
@@ -232,6 +233,134 @@ class TestEmailRecon(unittest.TestCase):
         result = worker.collect("SB-STAGE-1", {"seed": "tyler"}, _dossier())
         self.assertEqual(result["emails_checked"], 0)
         self.assertEqual(result["audit"][0].status, "blocked")
+
+
+class TestGhuntSession(unittest.TestCase):
+    """ghunt 2.x reads a creds blob from <HOME>/.malfrats/ghunt/creds.m. the handoff is
+    the operator's own session, so the worker materialises it in a throwaway home."""
+
+    BLOB = "eyJjb29raWVzIjp7IlNJRCI6ImZha2UifX0="
+
+    def _worker(self):
+        from engine.workers import email_recon
+
+        return email_recon
+
+    def test_no_session_is_reported_not_faked(self):
+        worker = self._worker()
+        with mock.patch.dict(os.environ, {}, clear=True), \
+             mock.patch.object(worker, "_which", return_value="/usr/bin/ghunt"):
+            configured, why = worker.ghunt_status()
+        self.assertFalse(configured)
+        self.assertIn("GHUNT_CREDS", why)
+
+    def test_blob_lands_where_ghunt_looks(self):
+        worker = self._worker()
+        with mock.patch.dict(os.environ, {"GHUNT_CREDS_B64": self.BLOB}, clear=True):
+            home, source = worker._ghunt_home()
+        try:
+            creds = pathlib.Path(home, ".malfrats", "ghunt", "creds.m")
+            self.assertEqual(creds.read_text(), self.BLOB)
+            self.assertEqual(source, "blob")
+        finally:
+            import shutil
+
+            shutil.rmtree(home, ignore_errors=True)
+
+    def test_creds_file_is_copied_not_moved(self):
+        worker = self._worker()
+        import tempfile
+
+        with tempfile.NamedTemporaryFile("w", suffix=".m", delete=False) as handle:
+            handle.write(self.BLOB)
+            source_path = handle.name
+        with mock.patch.dict(os.environ, {"GHUNT_CREDS_FILE": source_path}, clear=True):
+            home, source = worker._ghunt_home()
+        try:
+            self.assertEqual(source, "file")
+            self.assertEqual(pathlib.Path(home, ".malfrats", "ghunt", "creds.m").read_text(), self.BLOB)
+            self.assertTrue(pathlib.Path(source_path).exists())
+        finally:
+            import shutil
+
+            shutil.rmtree(home, ignore_errors=True)
+            pathlib.Path(source_path).unlink(missing_ok=True)
+
+    def test_command_shape_and_parse(self):
+        worker = self._worker()
+        captured = {}
+
+        class Proc:
+            returncode = 0
+            stdout = "🙋 Google Account data\nEmail : t@dawg.com\nGaia ID : 107839254325107244382\n"
+            stderr = ""
+
+        def fake_run(cmd, **kwargs):
+            captured["cmd"] = cmd
+            captured["env"] = kwargs.get("env") or {}
+            captured["home"] = pathlib.Path(captured["env"]["HOME"])
+            creds = captured["home"] / ".malfrats" / "ghunt" / "creds.m"
+            captured["creds_present"] = creds.is_file()
+            return Proc()
+
+        with mock.patch.dict(os.environ, {"GHUNT_CREDS_B64": self.BLOB}, clear=True), \
+             mock.patch.object(worker, "_which", return_value="/usr/bin/ghunt"), \
+             mock.patch.object(worker.subprocess, "run", side_effect=fake_run):
+            result = worker.run_ghunt("t@dawg.com")
+
+        self.assertEqual(captured["cmd"][1:3], ["email", "t@dawg.com"])
+        self.assertEqual(captured["cmd"][3], "--json")
+        self.assertTrue(captured["creds_present"])
+        self.assertEqual(result["gaia_id"], "107839254325107244382")
+        self.assertTrue(result["found"])
+        self.assertFalse(captured["home"].exists(), "the temp home is deleted after the run")
+
+    def test_absent_account_is_a_negative_not_an_error(self):
+        worker = self._worker()
+
+        class Proc:
+            returncode = 0
+            stdout = "[-] The target wasn't found.\n"
+            stderr = ""
+
+        with mock.patch.dict(os.environ, {"GHUNT_CREDS_B64": self.BLOB}, clear=True), \
+             mock.patch.object(worker, "_which", return_value="/usr/bin/ghunt"), \
+             mock.patch.object(worker.subprocess, "run", return_value=Proc()):
+            result = worker.run_ghunt("nobody@example.com")
+
+        self.assertFalse(result["found"])
+        self.assertNotIn("error", result)
+
+    def test_dead_session_is_reported_with_its_own_line(self):
+        worker = self._worker()
+
+        class Proc:
+            returncode = 1
+            stdout = ""
+            stderr = "[-] Seems like the master token is invalid.\n"
+
+        with mock.patch.dict(os.environ, {"GHUNT_CREDS_B64": self.BLOB}, clear=True), \
+             mock.patch.object(worker, "_which", return_value="/usr/bin/ghunt"), \
+             mock.patch.object(worker.subprocess, "run", return_value=Proc()):
+            result = worker.run_ghunt("t@dawg.com")
+
+        self.assertIn("master token is invalid", result["error"])
+
+    def test_google_account_becomes_a_signal(self):
+        worker = self._worker()
+        dossier = _dossier(entities=[Entity(kind="email", value="t@dawg.com", source="pivot")])
+
+        with mock.patch.dict(os.environ, {"GHUNT_CREDS_B64": self.BLOB}, clear=True), \
+             mock.patch.object(worker, "_which", return_value="/usr/bin/ghunt"), \
+             mock.patch.object(worker, "run_holehe", return_value={"email": "t@dawg.com", "registered_on": []}), \
+             mock.patch.object(worker, "run_ghunt",
+                               return_value={"email": "t@dawg.com", "found": True, "gaia_id": "1078",
+                                             "containers": ["PROFILE"], "last_profile_edit": "2026/11/02"}):
+            result = worker.collect("SB-STAGE-1", {"seed": "tyler"}, dossier)
+
+        kinds = {signal.kind for signal in result["signals"]}
+        self.assertIn("google_account_presence", kinds)
+        self.assertIn(("google_account", "t@dawg.com"), {(e.kind, e.value) for e in result["entities"]})
 
 
 class TestCallerSuppliedIndicators(unittest.TestCase):

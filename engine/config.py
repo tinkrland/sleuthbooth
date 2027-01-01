@@ -19,6 +19,7 @@ CELERY_ALWAYS_EAGER = os.environ.get("SLEUTH_CELERY_EAGER", "").lower() in ("1",
 MAIGRET_TOP_SITES = int(os.environ.get("SLEUTH_MAIGRET_TOP_SITES", "500"))
 MAIGRET_TIMEOUT = int(os.environ.get("SLEUTH_MAIGRET_TIMEOUT", "30"))
 HOLEHE_TIMEOUT = int(os.environ.get("SLEUTH_HOLEHE_TIMEOUT", "120"))
+GHUNT_TIMEOUT = int(os.environ.get("SLEUTH_GHUNT_TIMEOUT", "90"))
 WORKER_DEADLINE = int(os.environ.get("SLEUTH_WORKER_DEADLINE", "180"))
 TIER1_BUDGET_MS = int(os.environ.get("SLEUTH_TIER1_BUDGET_MS", "800"))
 
