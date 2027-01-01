@@ -86,7 +86,15 @@ def render(docket: Docket, findings: list[dict] | None = None, case_id: str | No
         partial = " (partial)" if sig.confidence == PARTIAL else ""
         if obs.get("n"):
             hours = ", ".join(f"{h:02d}:00 x{c}" for h, c in obs.get("hours", {}).items())
-            add(f"- **{sig.source}**{partial} {obs['n']} timestamps. late-night share {obs.get('late_night_share')}. {hours}")
+            what = "likes" if obs.get("likes_sampled") else ("posts" if obs.get("posts_sampled") else "timestamps")
+            add(f"- **{sig.source}**{partial} {obs['n']} {what}. late-night share {obs.get('late_night_share')}. {hours}")
+        if obs.get("liked_authors"):
+            names = ", ".join(f"{a['handle']} x{a['count']}" for a in obs["liked_authors"][:6])
+            add(f"- **{sig.source}** most liked: {names}")
+        if obs.get("replies_sampled") is not None:
+            targets = ", ".join(f"{a['handle']} x{a['count']}" for a in (obs.get("reply_targets") or [])[:4])
+            add(f"- **{sig.source}** replies: {obs['replies_sampled']} of {obs.get('posts_sampled')} sampled "
+                f"(share {obs.get('reply_share')})" + (f", most to {targets}" if targets else ""))
         if obs.get("event_mix"):
             mix = ", ".join(f"{k} x{v}" for k, v in obs["event_mix"].items())
             add(f"- **{sig.source}**{partial} event mix: {mix}")

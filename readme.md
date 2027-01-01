@@ -28,6 +28,7 @@ we operationalize open-source intelligence for personal risk assessment. callers
 ### capabilities
 
 - **passive recon & footprinting:** mid-call tool execution queries public endpoints across social graphs, music streaming telemetry, and peer-to-peer payment ledgers to map his digital footprint.
+- **the open network, read properly:** bluesky publishes likes and replies as public records on the account's own PDS, so the desk samples what he liked, whose posts they were, what hour he liked them at, and who he replies to. instagram, tiktok and x have no public route and the audit says so instead of implying otherwise.
 - **behavioral anomaly detection:** flags deviations from baseline activity, including suspiciously enthusiastic commenting on a girl named sophia, sudden playlist shifts, and cryptic late-night venmo timestamps.
 - **disambiguation, on the record:** one handle is not one person. the desk lists the colliding identities, asks which one is the subject, and pins it, so the report says who was excluded instead of quietly briefing the wrong man.
 - **caller evidence, filed honestly:** a screenshot described or uploaded is fingerprinted, its handles and timestamps extracted, and filed as caller-supplied. never as verified.

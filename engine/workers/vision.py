@@ -42,6 +42,21 @@ def tag_avatar(avatar_url: str) -> dict:
     from recon.net import BROWSER_UA, fetch_bytes
 
     raw, mime = fetch_bytes(avatar_url, ua=BROWSER_UA, cache=True, timeout=20)
+
+    # the shared helper owns provider choice, so a free gemini key is enough for this worker
+    from recon import vision
+
+    if vision.configured()["provider"]:
+        result = vision.complete(raw, mime, PROMPT)
+        if not result.get("read"):
+            return {"error": str(result.get("why"))[:250]}
+        content = result.get("text") or ""
+        parsed = _json_of(content)
+        if parsed is None:
+            return {"error": "model returned no json", "raw": content[:200]}
+        return {"tags": [str(t).lower()[:40] for t in (parsed.get("tags") or [])][:6],
+                "cliche_score": parsed.get("cliche_score"), "provider": result.get("provider")}
+
     encoded = base64.b64encode(raw).decode()
     payload = {
         "model": config.VISION_MODEL,
@@ -80,6 +95,16 @@ def tag_avatar(avatar_url: str) -> dict:
         return {"error": "model json unparseable", "raw": content[:200]}
     tags = [str(t).lower()[:40] for t in (parsed.get("tags") or [])][:6]
     return {"tags": tags, "cliche_score": parsed.get("cliche_score")}
+
+
+def _json_of(content: str) -> dict | None:
+    start, end = content.find("{"), content.rfind("}")
+    if start < 0 or end < 0:
+        return None
+    try:
+        return json.loads(content[start:end + 1])
+    except json.JSONDecodeError:
+        return None
 
 
 def collect(case_id: str, params: dict, dossier) -> dict:

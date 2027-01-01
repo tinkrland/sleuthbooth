@@ -59,11 +59,12 @@ class TestAttachment(unittest.TestCase):
     def test_a_missing_file_is_reported_not_guessed(self):
         self.assertFalse(evidence.fingerprint("/nope/missing.png")["exists"])
 
-    def test_no_vision_key_means_filed_but_not_understood(self):
-        with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "", "SLEUTH_VISION_MODEL": ""}, clear=False):
+    def test_no_vision_key_means_filed_but_not_read(self):
+        with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "", "GEMINI_API_KEY": "",
+                                          "SLEUTH_VISION_MODEL": ""}, clear=False):
             result = evidence.read_image(__file__)
         self.assertFalse(result["read"])
-        self.assertIn("not understood", result["why"])
+        self.assertIn("GEMINI_API_KEY", result["why"])
 
     def test_a_configured_vision_model_is_actually_called(self):
         payload = {"choices": [{"message": {"content": "  1:43am · @sophia_02  "}}]}
@@ -71,7 +72,8 @@ class TestAttachment(unittest.TestCase):
             fh.write(b"fake")
             path = fh.name
         try:
-            with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "k", "SLEUTH_VISION_MODEL": "v"}, clear=False):
+            with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "k", "GEMINI_API_KEY": "",
+                                              "SLEUTH_VISION_MODEL": "v"}, clear=False):
                 with mock.patch("urllib.request.urlopen") as opened:
                     opened.return_value.__enter__.return_value.read.return_value = b""
                     import json
@@ -106,7 +108,8 @@ class TestFiling(unittest.TestCase):
             fh.write(b"fake jpeg")
             path = fh.name
         try:
-            with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "", "SLEUTH_VISION_MODEL": ""}, clear=False):
+            with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "", "GEMINI_API_KEY": "",
+                                              "SLEUTH_VISION_MODEL": ""}, clear=False):
                 sig = evidence.file_evidence(Docket("tyler"), "she sent me this", path=path)
             self.assertTrue(sig.observed["attachment"]["exists"])
             self.assertFalse(sig.observed["attachment"]["read"]["read"])

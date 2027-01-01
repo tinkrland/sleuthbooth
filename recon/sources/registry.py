@@ -7,7 +7,7 @@ tools is worse than no receptionist at all.
 
 from __future__ import annotations
 
-from . import bluesky, evidence, github, ghunt, instagram, lastfm, letterboxd, reddit, steam, tiktok, venmo
+from . import bluesky, evidence, github, ghunt, instagram, lastfm, letterboxd, reddit, steam, tiktok, venmo, x
 
 ADAPTERS = {
     "github": github,
@@ -25,6 +25,7 @@ SKELETONS = {
     "instagram": instagram,
     "lastfm": lastfm,
     "tiktok": tiktok,
+    "x": x,
 }
 
 # sources that are not platforms and take no handle: caller-supplied material. they are

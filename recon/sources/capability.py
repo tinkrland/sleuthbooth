@@ -52,6 +52,12 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "(xpoz, hikerapi, bright data) and a legal position nobody here has taken",
     ),
     "tiktok": ("unavailable", "engagement, follows", "no public read api for engagement or follows"),
+    "x": (
+        "unavailable",
+        "like history, replies, follows",
+        "no public read api since the free tier was withdrawn: likes and replies need an authenticated "
+        "app per account, and a login is where the legal position gets bad",
+    ),
     "manual": (
         "live",
         "caller-supplied screenshots, handles, dates and times",

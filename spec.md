@@ -28,7 +28,11 @@ caller ──voice──▶ desk (persona + tool loop) ──▶ recon (public s
   nothing enters the docket without a url, because an investigation without evidence is a vibe.
 - `sources/` — one adapter per platform. `capability.py` holds the capability matrix, including
   every source that does not exist, and `registry.py` reports it. see `research/SOURCES.md` for the
-  probe log behind it. twelve sources: five reachable, six dormant, one that is the caller.
+  probe log behind it. thirteen sources: five reachable, eight dormant or keyless, one that is the
+  caller. x is a named refusal, not a gap: it is in the matrix precisely so the audit can say so.
+- `vision.py` — one image read, two providers, the free one first. `GEMINI_API_KEY` (free tier,
+  `gemini-2.5-flash`) is checked before `NEBIUS_API_KEY`, `SLEUTH_VISION_MODEL` overrides the model,
+  and no key means the file is reported as filed but not read.
 - `identity.py` — candidates, disagreement, and the caller's pin. see below.
 - `sources/evidence.py` — caller-supplied material. see below.
 
@@ -109,6 +113,7 @@ json under `.state/memory`.
 |---|---|---|
 | github identity + event timestamps | live | public api, token optional |
 | bluesky identity, follower ledger, posts | live | `public.api.bsky.app`, no auth |
+| bluesky **like history** and replies | live | like records are public on the account's own PDS; the hour is when he liked it |
 | letterboxd watch activity | live (partial) | rss only, api is dead, handle not ownership-verified |
 | steam presence + playtime | live | public xml profile |
 | caller-supplied evidence | live, never verified | the caller is a source, not an authority |
@@ -119,6 +124,7 @@ json under `.state/memory`.
 | venmo payment ledger | unavailable | no public api since 2016, feed friends-only since may 2026, client-rendered profile |
 | instagram graph / comments | unavailable | no public read api; needs a paid managed scraper |
 | tiktok engagement / follows | unavailable | no public read api |
+| x / twitter likes, replies, follows | unavailable | free tier withdrawn; needs an authenticated app per account, and a login is where the legal position gets bad |
 
 the desk says these out loud mid-call. a receptionist that bluffs about its tools is worse than no
 receptionist at all.
@@ -137,7 +143,8 @@ python3 -m engine.demo torvalds                    # engine, in a terminal
 
 env: `NEBIUS_API_KEY` (or `NEBIUS_STATIC_KEY_ID` + `NEBIUS_STATIC_KEY_SECRET`) for the desk,
 optional `GITHUB_TOKEN_2` for the higher rate limit, optional `SPOTIFY_CLIENT_ID` +
-`SPOTIFY_CLIENT_SECRET` for stage 3, optional `SLEUTH_VISION_MODEL` to read screenshots. every
+`SPOTIFY_CLIENT_SECRET` for stage 3, optional `GEMINI_API_KEY` (free tier, checked first) or `NEBIUS_API_KEY` for screenshots and avatar
+tags, with `SLEUTH_VISION_MODEL` to pick the model. every
 variable and its fallback is listed in `.env.example`; nothing there is required to start.
 
 ## next
@@ -146,4 +153,4 @@ variable and its fallback is listed in `.env.example`; nothing there is required
    layer, and the desk already exposes the two shapes a hosted voice platform wants: a tool webhook
    and a REST engine.
 2. optional keys, not code: spotify so stage 3 runs on live cases instead of reporting blocked, and
-   a vision model so caller screenshots are read rather than filed.
+   a free gemini key so caller screenshots are read rather than filed.

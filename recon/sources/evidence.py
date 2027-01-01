@@ -109,38 +109,9 @@ def fingerprint(path: str) -> dict:
 
 def read_image(path: str) -> dict:
     """read an attachment with the configured vision model, or say plainly that we did not."""
-    key = os.environ.get("NEBIUS_API_KEY") or ""
-    model = os.environ.get("SLEUTH_VISION_MODEL", "")
-    if not key or not model:
-        return {"read": False, "why": "no vision model configured: the file is filed, not understood"}
-    file = pathlib.Path(path)
-    if not file.exists():
-        return {"read": False, "why": "attachment path does not exist"}
-    try:
-        import json
-        import urllib.request
+    from .. import vision
 
-        encoded = base64.b64encode(file.read_bytes()).decode()
-        body = json.dumps({
-            "model": model,
-            "messages": [{
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": "transcribe every piece of text, timestamp and handle visible. no commentary."},
-                    {"type": "image_url", "image_url": {"url": f"data:{_IMAGE_EXT.get(file.suffix.lower(), 'image/png')};base64,{encoded}"}},
-                ],
-            }],
-        }).encode()
-        base = os.environ.get("SLEUTH_LLM_BASE", "https://api.tokenfactory.nebius.com/v1")
-        req = urllib.request.Request(f"{base}/chat/completions", data=body,
-                                     headers={"Content-Type": "application/json",
-                                              "Authorization": f"Bearer {key}"})
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            payload = json.load(resp)
-        text = (payload.get("choices") or [{}])[0].get("message", {}).get("content", "")
-        return {"read": True, "model": model, "text": (text or "").strip()[:2000]}
-    except Exception as exc:  # a failed read is a finding, not a crash
-        return {"read": False, "why": f"vision read failed: {type(exc).__name__}"}
+    return vision.read_image(path)
 
 
 def file_evidence(docket: Docket, description: str, path: str | None = None,
