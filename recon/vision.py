@@ -21,6 +21,7 @@ GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_NEBIUS_MODEL = "nvidia/Nemotron-3.5-Super-VL"
 DEFAULT_NEBIUS_BASE = "https://api.tokenfactory.nebius.com/v1"
+DEFAULT_OPENAI_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
 
 _MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
          ".webp": "image/webp", ".gif": "image/gif", ".heic": "image/heic"}
@@ -31,6 +32,11 @@ def configured() -> dict:
     gemini = os.environ.get("GEMINI_API_KEY", "").strip()
     if gemini:
         return {"provider": "gemini", "model": os.environ.get("SLEUTH_VISION_MODEL") or DEFAULT_GEMINI_MODEL}
+    base = os.environ.get("VISION_BASE_URL", "").strip()
+    generic = os.environ.get("VISION_API_KEY", "").strip()
+    if base and generic:
+        return {"provider": "openai", "base": base.rstrip("/"),
+                "model": os.environ.get("SLEUTH_VISION_MODEL") or DEFAULT_OPENAI_MODEL}
     nebius = os.environ.get("NEBIUS_API_KEY", "").strip()
     if not nebius:
         ident = os.environ.get("NEBIUS_STATIC_KEY_ID", "").strip()
@@ -41,7 +47,8 @@ def configured() -> dict:
     return {
         "provider": None,
         "model": None,
-        "why": "no vision key: set GEMINI_API_KEY (free tier) or NEBIUS_API_KEY. the file is filed, not read",
+        "why": "no vision key: set GEMINI_API_KEY, VISION_BASE_URL + VISION_API_KEY (any free openai-compatible "
+               "provider), or NEBIUS_API_KEY. the file is filed, not read",
     }
 
 
@@ -55,11 +62,14 @@ def complete(raw: bytes, mime: str, prompt: str, timeout: int = 60) -> dict:
     try:
         if provider == "gemini":
             text = _gemini(state["model"], encoded, mime, prompt, timeout)
+        elif provider == "openai":
+            text = _chat(state["base"], _generic_key(), state["model"], encoded, mime, prompt, timeout)
         else:
-            text = _nebius(state["model"], encoded, mime, prompt, timeout)
+            text = _chat(os.environ.get("SLEUTH_LLM_BASE", DEFAULT_NEBIUS_BASE), _nebius_key(),
+                         state["model"], encoded, mime, prompt, timeout)
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")[:200]
-        return {"read": False, "provider": provider, "why": f"{provider} {exc.code}: {detail}"}
+        return {"read": False, "provider": provider, "why": f"{provider} {exc.code}: {detail}{_hint(detail)}"}
     except Exception as exc:
         return {"read": False, "provider": provider, "why": f"{provider} failed: {type(exc).__name__}"}
     return {"read": True, "provider": provider, "model": state["model"], "text": (text or "").strip()[:4000]}
@@ -101,13 +111,29 @@ def _gemini(model: str, encoded: str, mime: str, prompt: str, timeout: int) -> s
     return "".join(part.get("text", "") for part in parts)
 
 
-def _nebius(model: str, encoded: str, mime: str, prompt: str, timeout: int) -> str:
+def _hint(detail: str) -> str:
+    """a 403 about free tier is a billing fact about the caller's project, so say what to do instead."""
+    if "free tier" in detail.lower():
+        return ("  -> that google project has no free tier. either enable billing on it, or point "
+                "VISION_BASE_URL + VISION_API_KEY at a free openai-compatible provider (groq, openrouter)")
+    return ""
+
+
+def _generic_key() -> str:
+    return os.environ.get("VISION_API_KEY", "").strip()
+
+
+def _nebius_key() -> str:
     key = os.environ.get("NEBIUS_API_KEY", "").strip()
-    if not key:
-        ident = os.environ.get("NEBIUS_STATIC_KEY_ID", "").strip()
-        secret = os.environ.get("NEBIUS_STATIC_KEY_SECRET", "").strip()
-        key = f"v1.{ident}.{secret}" if ident and secret else ""
-    base = os.environ.get("SLEUTH_LLM_BASE", DEFAULT_NEBIUS_BASE)
+    if key:
+        return key
+    ident = os.environ.get("NEBIUS_STATIC_KEY_ID", "").strip()
+    secret = os.environ.get("NEBIUS_STATIC_KEY_SECRET", "").strip()
+    return f"v1.{ident}.{secret}" if ident and secret else ""
+
+
+def _chat(base: str, key: str, model: str, encoded: str, mime: str, prompt: str, timeout: int) -> str:
+    """the openai chat-completions shape, which groq, openrouter, nebius and friends all speak."""
     body = json.dumps({
         "model": model,
         "messages": [{

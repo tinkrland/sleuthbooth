@@ -42,6 +42,57 @@ class TestProviderChoice(unittest.TestCase):
         self.assertIn("GEMINI_API_KEY", result["why"])
 
 
+class TestFreeAlternatives(unittest.TestCase):
+    """a google project without a free tier is a billing fact, not a dead end."""
+
+    def test_any_openai_compatible_free_provider_can_be_configured(self):
+        env = {"GEMINI_API_KEY": "", "NEBIUS_API_KEY": "", "VISION_BASE_URL": "https://api.groq.com/openai/v1",
+               "VISION_API_KEY": "gsk", "SLEUTH_VISION_MODEL": "llama-4-scout"}
+        with mock.patch.dict(os.environ, env, clear=False):
+            state = vision.configured()
+        self.assertEqual(state["provider"], "openai")
+        self.assertEqual(state["model"], "llama-4-scout")
+
+    def test_the_generic_provider_speaks_chat_completions(self):
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as fh:
+            fh.write(b"x")
+            path = fh.name
+        env = {"GEMINI_API_KEY": "", "NEBIUS_API_KEY": "", "VISION_BASE_URL": "https://api.groq.com/openai/v1",
+               "VISION_API_KEY": "gsk", "SLEUTH_VISION_MODEL": "llama-4-scout"}
+        try:
+            with mock.patch.dict(os.environ, env, clear=False):
+                with mock.patch("urllib.request.urlopen") as opened:
+                    opened.return_value.__enter__.return_value = mock.MagicMock()
+                    with mock.patch("json.load", return_value={"choices": [{"message": {"content": "1:43am"}}]}):
+                        result = vision.read_image(path)
+            self.assertTrue(result["read"])
+            self.assertEqual(result["provider"], "openai")
+            self.assertEqual(result["text"], "1:43am")
+            request = opened.call_args.args[0]
+            self.assertEqual(request.full_url, "https://api.groq.com/openai/v1/chat/completions")
+            self.assertEqual(request.get_header("Authorization"), "Bearer gsk")
+        finally:
+            os.unlink(path)
+
+    def test_a_free_tier_403_says_what_to_do_instead(self):
+        import io
+        import urllib.error
+
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as fh:
+            fh.write(b"x")
+            path = fh.name
+        body = io.BytesIO(b'{"error": {"code": 403, "message": "The Gemini API free tier is not available for this project."}}')
+        try:
+            with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "g"}, clear=False):
+                with mock.patch("urllib.request.urlopen",
+                                side_effect=urllib.error.HTTPError("u", 403, "forbidden", {}, body)):
+                    result = vision.read_image(path)
+            self.assertFalse(result["read"])
+            self.assertIn("VISION_BASE_URL", result["why"])
+        finally:
+            os.unlink(path)
+
+
 class TestReads(unittest.TestCase):
     def _image(self) -> str:
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as fh:

@@ -30,9 +30,12 @@ caller ──voice──▶ desk (persona + tool loop) ──▶ recon (public s
   every source that does not exist, and `registry.py` reports it. see `research/SOURCES.md` for the
   probe log behind it. thirteen sources: five reachable, eight dormant or keyless, one that is the
   caller. x is a named refusal, not a gap: it is in the matrix precisely so the audit can say so.
-- `vision.py` — one image read, two providers, the free one first. `GEMINI_API_KEY` (free tier,
-  `gemini-2.5-flash`) is checked before `NEBIUS_API_KEY`, `SLEUTH_VISION_MODEL` overrides the model,
-  and no key means the file is reported as filed but not read.
+- `vision.py` — one image read, three routes, the free one first. `GEMINI_API_KEY`
+  (`gemini-2.5-flash`) is checked first, then `VISION_BASE_URL` + `VISION_API_KEY` for any
+  openai-compatible free provider (groq, openrouter, cerebras), then `NEBIUS_API_KEY`.
+  `SLEUTH_VISION_MODEL` overrides the model. no key means the file is reported as filed but not
+  read, and a google project without a free tier gets a 403 that names the way around it instead of
+  a stack trace.
 - `identity.py` — candidates, disagreement, and the caller's pin. see below.
 - `sources/evidence.py` — caller-supplied material. see below.
 
