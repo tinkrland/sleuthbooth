@@ -60,8 +60,10 @@ class TestAttachment(unittest.TestCase):
         self.assertFalse(evidence.fingerprint("/nope/missing.png")["exists"])
 
     def test_no_vision_key_means_filed_but_not_read(self):
-        with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "", "GEMINI_API_KEY": "",
-                                          "SLEUTH_VISION_MODEL": ""}, clear=False):
+        with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "", "GEMINI_API_KEY": "", "GEMINI_API_KEY_2": "",
+                                          "MISTRAL_API_KEY": "", "MISTRAL_API_KEY_2": "", "VISION_BASE_URL": "",
+                                          "VISION_API_KEY": "", "VISION_API_KEY_2": "", "SLEUTH_VISION_MODEL": ""},
+                             clear=False):
             result = evidence.read_image(__file__)
         self.assertFalse(result["read"])
         self.assertIn("GEMINI_API_KEY", result["why"])

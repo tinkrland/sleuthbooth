@@ -31,12 +31,15 @@ caller ──voice──▶ desk (persona + tool loop) ──▶ recon (public s
   probe log behind it. fourteen sources: seven reachable, and two of those are metered (`instagram`,
   `tiktok`) so they never run unless named in `--sources` or `SLEUTH_ALLOW_METERED=1`. six dormant or
   keyless, one that is the caller. x is a named refusal, not a gap: it is in the matrix precisely so the audit can say so.
-- `vision.py` — one image read, three routes, the free one first. `GEMINI_API_KEY`
+- `vision.py` — one image read, four routes, the free ones first, walked until one answers. `GEMINI_API_KEY`
   (`gemini-2.5-flash`) is checked first, then `VISION_BASE_URL` + `VISION_API_KEY` for any
   openai-compatible free provider (groq, openrouter, cerebras), then `NEBIUS_API_KEY`.
   `SLEUTH_VISION_MODEL` overrides the model. no key means the file is reported as filed but not
-  read, and a google project without a free tier gets a 403 that names the way around it instead of
-  a stack trace.
+  read. a key that authenticates but has no credit is the failure mode this project keeps hitting
+  (gemini 403 "free tier is not available for this project", mistral 402 "you need a subscription"),
+  so a billing refusal falls through to the next route and every refusal is reported when none
+  answer. `python -m recon.vision` probes with a 1x1 png and says which route actually read, because
+  "a key exists" and "a key can read" are different facts and only one of them was being checked.
 - `identity.py` — candidates, disagreement, and the caller's pin. see below.
 - `sources/evidence.py` — caller-supplied material. see below.
 
