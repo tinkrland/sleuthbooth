@@ -1,5 +1,54 @@
 # thesleuthbooth
 
+*hello, you've reached thesleuthbooth.* <br>
+*how can we help you? <br>*
+> saas: situationship as a service.
+
+the real threat actors were men who had you on a roster all along.
+
+### about
+
+an autonomous osint voice receptionist for personal threat intelligence, micro-cheating forensics, and emotional opsec. 
+
+### problem
+
+while most cyber tools today focus on business intelligence, attack/defense for enterprise-grade security, and protecting your data. we're in the business of protecting your heart.
+
+organizations spend millions on threat intelligence and digital forensics to monitor their attack surface, yet individuals navigating modern dating are left completely defenseless against bad actors.
+
+### solution
+
+thesleuthbooth is the first situationship as a service (saas) platform built at the intersection of offensive osint and conversational ai.
+we operationalize open-source intelligence for personal risk assessment. callers connect to an autonomous voice intake desk that ingests target identifiers, runs real-time cross-platform reconnaissance, and delivers a deadpan, intelligence-grade briefing. with zero judgment, 99.9% uptime, and infinite bandwidth to hear about him.
+
+### capabilities
+
+- **passive recon & footprinting:** mid-call tool execution queries public endpoints across social graphs, music streaming telemetry, and peer-to-peer payment ledgers to map his digital footprint.
+- **behavioral anomaly detection:** flags deviations from baseline activity, including suspiciously enthusiastic commenting on a girl named sophia, sudden playlist shifts, and cryptic late-night venmo timestamps.
+- **incident response:** translates weak signals into an actionable threat assessment and recommends immediate containment strategies (e.g., enforcing a 4-hour delivery delay, deploying a low-effort "haha" payload, or initiating full roster rotation).
+
+### target demographic
+
+girls who have already sent the screenshots to six friends and need an automated soc (security operations center) to validate their instincts.
+
+### observation
+there is a massive, underserved gap in the investigative services market. right now, if you are experiencing acute uncertainty in an ambiguous romantic arrangement, your options are terrible:
+- **hire a licensed private investigator:** even if you could afford a $150/hour retainer, legacy investigative agencies lack the cultural threat intelligence required for modern digital ecosystems. a 52-year-old former detective understands corporate fraud and physical surveillance, not zero-day romantic exploits. if you hand him a folder of evidence and ask him to investigate:
+  - why a man liked a girl's photo from 2021 at 1:43 am
+  - lateral movement to someone's private spam account
+  - an unverified female follower appearing on his spotify profile
+  
+he will not recognize the indicators of compromise. he does not understand the assignment.
+meanwhile, existing mitigation strategies:
+- **crowdsource to your group chat:** effective, but high latency. your friends have jobs, sleep schedules, and eventually get tired of analyzing the same three screenshots.
+- **manual osint (stalking his following list at 2:14 am):** prone to human error, accidental likes, and emotional spiraling.
+
+
+### structure
+
+thesleuthbooth is an ai-powered voice intake desk that treats your 2 am overthinking with the operational rigor of a federal intelligence agency with
+- **voice intake & triage:** low-latency conversational agent answers the line, extracts target handles, and maintains federal-agency composure while you spiral.
+- **cultural-context osint:** mid-call tool calling cross-references public digital footprints. detecting suspiciously enthusiastic commenting patterns, burner/spam account connections, spotify follower anomalies, and cryptic venmo timestamps.
 
 ### market
 legacy systems like private investigators were not made for this era of gen z dating market. so we're essentially bridging the gap between traditional investigative services and the modern consumer's need for accessible, culturally relevant romantic intelligence.
@@ -14,7 +63,7 @@ instead of drawing cards to tell you he has complicated feelings, thesleuthbooth
 
 so you no longer have to ask the universe if he's the one. the universe has been replaced by a search database. while these methods may rely on intuition, we rely on data and documentation. *we don't predict your future. we investigate your present*
 
-psychic reading: broke. <br> tarot: woke. <br> bespoke: digital emotional due diligence.
+
 
 ### credits and inspiration
 sincerely, the autistic friend who doesn't for a second believe "situationships" are anything but wishful thinking but as a girlsgirl is forced to validate this in groupchats every time and put pattern recognition spidey senses to use.
