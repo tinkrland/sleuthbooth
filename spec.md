@@ -28,8 +28,9 @@ caller ──voice──▶ desk (persona + tool loop) ──▶ recon (public s
   nothing enters the docket without a url, because an investigation without evidence is a vibe.
 - `sources/` — one adapter per platform. `capability.py` holds the capability matrix, including
   every source that does not exist, and `registry.py` reports it. see `research/SOURCES.md` for the
-  probe log behind it. thirteen sources: five reachable, eight dormant or keyless, one that is the
-  caller. x is a named refusal, not a gap: it is in the matrix precisely so the audit can say so.
+  probe log behind it. fourteen sources: seven reachable, and two of those are metered (`instagram`,
+  `tiktok`) so they never run unless named in `--sources` or `SLEUTH_ALLOW_METERED=1`. six dormant or
+  keyless, one that is the caller. x is a named refusal, not a gap: it is in the matrix precisely so the audit can say so.
 - `vision.py` — one image read, three routes, the free one first. `GEMINI_API_KEY`
   (`gemini-2.5-flash`) is checked first, then `VISION_BASE_URL` + `VISION_API_KEY` for any
   openai-compatible free provider (groq, openrouter, cerebras), then `NEBIUS_API_KEY`.
@@ -126,7 +127,7 @@ json under `.state/memory`.
 | reddit history | blocked | 403 to datacenter ips without oauth |
 | venmo payment ledger | unavailable | no public api since 2016, feed friends-only since may 2026, client-rendered profile |
 | instagram graph / comments | unavailable | no public read api; needs a paid managed scraper |
-| tiktok engagement / follows | unavailable | no public read api |
+| tiktok follows | unavailable | the scraper returns videos and the author block, never the following list |
 | x / twitter likes, replies, follows | unavailable | free tier withdrawn; needs an authenticated app per account, and a login is where the legal position gets bad |
 
 the desk says these out loud mid-call. a receptionist that bluffs about its tools is worse than no
@@ -155,5 +156,8 @@ variable and its fallback is listed in `.env.example`; nothing there is required
 1. telephony. `research/VOICE_STACK.md` has the comparison and the recommendation. it is the last
    layer, and the desk already exposes the two shapes a hosted voice platform wants: a tool webhook
    and a REST engine.
-2. optional keys, not code: spotify so stage 3 runs on live cases instead of reporting blocked, and
-   a free gemini key so caller screenshots are read rather than filed.
+2. optional keys, not code: spotify so stage 3 runs on live cases instead of reporting blocked, and a
+   working vision key (gemini, mistral, or any openai-compatible free provider) so caller screenshots
+   are read rather than filed.
+3. metered routes are opt-in on purpose. a default that spends money on every intake is a trap, so
+   `collect_all` names the skipped source and says why instead of running it.

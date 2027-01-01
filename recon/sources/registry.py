@@ -7,13 +7,20 @@ tools is worse than no receptionist at all.
 
 from __future__ import annotations
 
-from . import bluesky, evidence, github, ghunt, instagram, lastfm, letterboxd, reddit, steam, tiktok, venmo, x
+import os
+
+from . import (bluesky, evidence, github, ghunt, instagram, lastfm, letterboxd, querit, reddit,
+               steam, tiktok, venmo, x)
 
 ADAPTERS = {
     "github": github,
     "bluesky": bluesky,
     "letterboxd": letterboxd,
     "steam": steam,
+    "querit": querit,
+    # metered: real, but they cost money per item and never run unless asked for
+    "instagram": instagram,
+    "tiktok": tiktok,
 }
 
 # adapters that exist as a seam and cannot return data yet. they are registered separately
@@ -22,9 +29,7 @@ SKELETONS = {
     "ghunt": ghunt,
     "reddit": reddit,
     "venmo": venmo,
-    "instagram": instagram,
     "lastfm": lastfm,
-    "tiktok": tiktok,
     "x": x,
 }
 
@@ -44,6 +49,9 @@ def status_table() -> dict[str, dict]:
     """
     table: dict[str, dict] = {}
     for name, (status, gives, why) in CAPABILITY.items():
+        module = ADAPTERS.get(name) or SKELETONS.get(name)
+        if name in ADAPTERS and hasattr(module, "status"):
+            status, why = module.status()
         table[name] = {
             "status": status,
             "gives": gives,
@@ -62,13 +70,27 @@ def available() -> list[str]:
     return sorted(ADAPTERS)
 
 
+def metered() -> list[str]:
+    return sorted(name for name, module in ADAPTERS.items() if getattr(module, "METERED", False))
+
+
 def collect_all(docket, handle: str, only: list[str] | None = None) -> list[str]:
-    """run every adapter that can take this handle. returns the sources tried."""
+    """run every adapter that can take this handle. returns the sources tried.
+
+    metered adapters are skipped unless named in `only` or SLEUTH_ALLOW_METERED is set, because a
+    default that spends money on every intake is a trap, not a feature.
+    """
+    allow_metered = os.environ.get("SLEUTH_ALLOW_METERED", "").strip().lower() in {"1", "true", "yes"}
     tried = []
     for name in available():
         if only and name not in only:
             continue
         adapter = ADAPTERS[name]
+        explicit = bool(only and name in only)
+        if getattr(adapter, "METERED", False) and not (allow_metered or explicit):
+            docket.blocked(name, "metered source, not run by default: name it in --sources or set "
+                                 "SLEUTH_ALLOW_METERED=1")
+            continue
         try:
             adapter.collect(docket, handle)
             tried.append(name)

@@ -22,6 +22,18 @@ class TestProviderChoice(unittest.TestCase):
         self.assertEqual(state["provider"], "gemini")
         self.assertEqual(state["model"], vision.DEFAULT_GEMINI_MODEL)
 
+    def test_mistral_is_used_when_gemini_is_absent(self):
+        env = {"GEMINI_API_KEY": "", "MISTRAL_API_KEY": "m", "VISION_API_KEY": "", "NEBIUS_API_KEY": ""}
+        with mock.patch.dict(os.environ, env, clear=False):
+            state = vision.configured()
+        self.assertEqual(state["provider"], "mistral")
+        self.assertEqual(state["base"], "https://api.mistral.ai/v1")
+        self.assertEqual(state["model"], vision.DEFAULT_MISTRAL_MODEL)
+
+    def test_gemini_still_wins_over_mistral(self):
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "g", "MISTRAL_API_KEY": "m"}, clear=False):
+            self.assertEqual(vision.configured()["provider"], "gemini")
+
     def test_nebius_is_the_fallback(self):
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "", "NEBIUS_API_KEY": "n"}, clear=False):
             self.assertEqual(vision.configured()["provider"], "nebius")

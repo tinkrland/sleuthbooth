@@ -22,6 +22,8 @@ DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_NEBIUS_MODEL = "nvidia/Nemotron-3.5-Super-VL"
 DEFAULT_NEBIUS_BASE = "https://api.tokenfactory.nebius.com/v1"
 DEFAULT_OPENAI_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+DEFAULT_MISTRAL_MODEL = "mistral-small-latest"
+MISTRAL_BASE = "https://api.mistral.ai/v1"
 
 _MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
          ".webp": "image/webp", ".gif": "image/gif", ".heic": "image/heic"}
@@ -32,6 +34,10 @@ def configured() -> dict:
     gemini = os.environ.get("GEMINI_API_KEY", "").strip()
     if gemini:
         return {"provider": "gemini", "model": os.environ.get("SLEUTH_VISION_MODEL") or DEFAULT_GEMINI_MODEL}
+    mistral = os.environ.get("MISTRAL_API_KEY", "").strip()
+    if mistral:
+        return {"provider": "mistral", "base": MISTRAL_BASE,
+                "model": os.environ.get("SLEUTH_VISION_MODEL") or DEFAULT_MISTRAL_MODEL}
     base = os.environ.get("VISION_BASE_URL", "").strip()
     generic = os.environ.get("VISION_API_KEY", "").strip()
     if base and generic:
@@ -62,6 +68,9 @@ def complete(raw: bytes, mime: str, prompt: str, timeout: int = 60) -> dict:
     try:
         if provider == "gemini":
             text = _gemini(state["model"], encoded, mime, prompt, timeout)
+        elif provider == "mistral":
+            text = _chat(MISTRAL_BASE, os.environ.get("MISTRAL_API_KEY", "").strip(), state["model"],
+                         encoded, mime, prompt, timeout)
         elif provider == "openai":
             text = _chat(state["base"], _generic_key(), state["model"], encoded, mime, prompt, timeout)
         else:

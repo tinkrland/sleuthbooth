@@ -51,7 +51,18 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "no public read api for this; logged-out scraping only, which needs a managed provider "
         "(xpoz, hikerapi, bright data) and a legal position nobody here has taken",
     ),
-    "tiktok": ("unavailable", "engagement, follows", "no public read api for engagement or follows"),
+    "tiktok": (
+        "needs-key",
+        "profile, videos, engagement",
+        "no public read api. the only route is the metered apify actor "
+        "clockworks/free-tiktok-scraper at $0.004 per item, which needs APIFY_API_TOKEN",
+    ),
+    "querit": (
+        "needs-key",
+        "web mentions",
+        "QUERIT_API_KEY is not set: a search index is how a handle we cannot read still leaves a "
+        "trace, because a hit proves a page exists even when the platform will not open it",
+    ),
     "x": (
         "unavailable",
         "like history, replies, follows",
