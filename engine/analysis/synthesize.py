@@ -57,11 +57,15 @@ def synthesize(case_id: str) -> dict | None:
     return dossier.model_dump()
 
 
+EMBEDDING_DIMS = 384
+
+
 def _embedding(dossier) -> list[float] | None:
     """cheap deterministic fingerprint of the case shape, not a semantic embedding.
 
     good enough to make 'have i looked at this person before' cheap, and honest about
-    what it is. swap in a real embedder when pgvector is doing the work.
+    what it is. it is exactly EMBEDDING_DIMS long because the postgres column is
+    vector(384): a 32-dim digest would fail the insert, and the schema does not pad.
     """
     import hashlib
 
@@ -72,5 +76,11 @@ def _embedding(dossier) -> list[float] | None:
         tokens.append(f"{signal.worker}:{signal.kind}")
     if not tokens:
         return None
-    digest = hashlib.sha256("|".join(sorted(tokens)).encode()).digest()
-    return [b / 255 for b in digest[:32]]  # 32 dims, padded by the schema to vector(384) in pg
+
+    seed = "|".join(sorted(tokens)).encode()
+    out: list[float] = []
+    digest = hashlib.sha256(seed).digest()
+    while len(out) < EMBEDDING_DIMS:
+        out.extend(byte / 255 for byte in digest)
+        digest = hashlib.sha256(digest).digest()
+    return out[:EMBEDDING_DIMS]

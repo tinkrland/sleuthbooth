@@ -83,14 +83,17 @@ while i have no respect for the institution of situationships, i'm externalising
 the desk is real. the voice is not wired to a phone number yet.
 
 ```
+pip install -r requirements.txt               # engine deps; the desk itself is stdlib only
+
 python3 -m recon.cli torvalds                 # collection only
 python3 -m recon.cli torvalds --brief         # + situation report
 python3 -m desk.chat                          # the intake call, in text
 python3 -m desk.webhook                       # http tool endpoint for vapi / elevenlabs
 ```
 
-the engine (the actual backend) is a headless osint service: fastapi gateway, celery fan-out,
-deterministic scoring, 24h dossier ttl. `uvicorn engine.api:app --port 8080` then
+the engine (the actual backend) is a headless osint service: fastapi gateway, a staged
+pipeline (pivot, then email recon and the collectors, then synthesis), deterministic scoring,
+24h dossier ttl. `uvicorn engine.api:app --port 8080` then
 `python3 -m engine.demo torvalds --depth surface`. contracts and measured latency:
 [spec-backend.md](spec-backend.md).
 

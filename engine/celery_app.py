@@ -34,7 +34,26 @@ def synthesize_task(results, case_id: str) -> None:
     synthesize(case_id)
 
 
-@app.task(name="sleuth.run_case")
-def run_case(case_id: str, params: dict, names: list[str]) -> None:
-    """the chord: every collector in parallel, synthesis on completion."""
-    chord(group(worker_task.s(name, case_id, params) for name in names))(synthesize_task.s(case_id))
+@app.task(name="sleuth.run_stage")
+def run_stage(case_id: str, params: dict, names: list[str]) -> list[str]:
+    """one stage: every worker in it in parallel, the stage returns when they are all in."""
+    chord(group(worker_task.s(name, case_id, params) for name in names))(synthesize_stage.s())
+
+
+@app.task(name="sleuth.synthesize_stage")
+def synthesize_stage(results=None) -> list:
+    """chord callback. does nothing but close the stage so the next one can start."""
+    return results or []
+
+
+@app.task(name="sleuth.run_stages")
+def run_stages(case_id: str, params: dict, stages: list[list[str]]) -> None:
+    """the pipeline: stage 1, then stage 2..n in parallel, then synthesis.
+
+    a chain of chords, because stage 2 reads what stage 1 wrote to the case store. the
+    inline thread-pool path in queue.py does exactly the same thing in the same order.
+    """
+    from celery import chain
+
+    steps = [run_stage.s(case_id, params, stage) for stage in stages]
+    chain(*steps)(synthesize_task.si(case_id))

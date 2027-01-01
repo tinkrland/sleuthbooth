@@ -7,10 +7,14 @@ rather than a flattering zero. the number is a conversation opener, not a verdic
 
 from __future__ import annotations
 
+from .. import config
 from ..schemas import Dossier, Indicator, Score
 
 WEIGHTS = {
     "hidden_alt_account": 25,
+    "stealth_dating_app_presence": 30,
+    "deep_archive_dump_lurk": 22,
+    "active_online_ignoring": 18,
     "email_linked_dating_app": 20,
     "co_watch_off_baseline": 18,
     "burner_new_follow": 15,
@@ -25,10 +29,9 @@ WEIGHTS = {
 
 BANDS = ((0, 24, "clear"), (25, 54, "elevated"), (55, 100, "high"))
 
-DATING_HINTS = {
-    "hinge", "tinder", "bumble", "grindr", "okcupid", "feeld", "happn", "badoo",
-    "coffee meets bagel", "plenty of fish", "onlyfans", "ashleymadison",
-}
+# one list, in config, so stage 1 (username claimed) and stage 2 (email registered) can
+# corroborate each other instead of drifting apart.
+DATING_HINTS = frozenset(config.SENSITIVE_SITES)
 
 
 def _band(value: int) -> str:
@@ -36,6 +39,66 @@ def _band(value: int) -> str:
         if low <= value <= high:
             return name
     return "high"
+
+
+def _deep_archive(observed: dict) -> tuple[str, list[str]]:
+    """the years-old carousel rule. caller-supplied, so it can never be confirmed by us.
+
+    fires on a post at least a year old that was engaged with, and escalates when the
+    media was a carousel or the interaction landed between midnight and 04:00.
+    """
+    label = "engagement with a post at least a year old"
+    try:
+        age_days = int(observed.get("post_age_days") or 0)
+    except (TypeError, ValueError):
+        age_days = 0
+    if observed.get("author_is_caller"):
+        return label, []
+    if age_days < 365:
+        return label, []
+    try:
+        hour = int(observed.get("interaction_hour"))
+    except (TypeError, ValueError):
+        hour = -1
+    media = str(observed.get("media_type") or "").lower()
+    evidence = [f"post {age_days} days old at engagement"]
+    if media == "carousel":
+        evidence.append("media was a multi-photo carousel")
+    if 0 <= hour <= 4:
+        evidence.append(f"interaction at {hour:02d}:00")
+    if len(evidence) == 1:
+        return label, []
+    return label, evidence
+
+
+def _asymmetry(observed: dict) -> tuple[str, list[str]]:
+    """active but ignoring: public activity newer than the caller's last unread message.
+
+    both timestamps are caller-supplied, and the gap has to be at least three hours, so
+    a reply that arrived while they were typing does not become an indicator.
+    """
+    label = "public activity continued after the caller's message went unanswered"
+    last_message = observed.get("caller_last_message_at")
+    last_public = observed.get("max_public_activity_at")
+    if not last_message or not last_public:
+        return label, []
+    import datetime as dt
+
+    def parse(value):
+        try:
+            return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+
+    mine, theirs = parse(last_message), parse(last_public)
+    if not mine or not theirs or theirs <= mine:
+        return label, []
+    gap_hours = (theirs - mine).total_seconds() / 3600
+    if gap_hours < 3:
+        return label, []
+    return label, [f"unanswered since {mine.isoformat(timespec='minutes')}",
+                   f"public activity at {theirs.isoformat(timespec='minutes')}",
+                   f"gap {gap_hours:.1f}h"]
 
 
 def compute(dossier: Dossier) -> Score:
@@ -63,6 +126,8 @@ def compute(dossier: Dossier) -> Score:
         )
 
     collaborators: list[str] = []
+    dating_via_email: set[str] = set()
+    dating_via_handle: set[str] = set()
 
     for signal in dossier.signals:
         observed = signal.observed
@@ -70,6 +135,7 @@ def compute(dossier: Dossier) -> Score:
         if signal.kind == "email_registration":
             registered = [str(s).lower() for s in (observed.get("registered_on") or [])]
             sensitive = [s for s in registered if s in DATING_HINTS]
+            dating_via_email.update(sensitive)
             if sensitive:
                 add("email_linked_dating_app",
                     f"email registered on {len(sensitive)} dating-shaped platform(s)",
@@ -82,6 +148,7 @@ def compute(dossier: Dossier) -> Score:
         if signal.kind == "username_presence":
             sites = [str(s).lower() for s in (observed.get("sites") or [])]
             sensitive = [s for s in sites if s in DATING_HINTS]
+            dating_via_handle.update(sensitive)
             if sensitive:
                 add("hidden_alt_account",
                     "username claimed on a dating-shaped platform",
@@ -124,11 +191,23 @@ def compute(dossier: Dossier) -> Score:
             add("unfollow_burst", f"{observed['count']} accounts dropped since last snapshot",
                 [f"@{h}" for h in (observed.get("removed") or [])[:5]])
 
+        if signal.kind == "deep_archive_engagement":
+            add("deep_archive_dump_lurk", *_deep_archive(observed))
+
+        if signal.kind == "activity_asymmetry":
+            add("active_online_ignoring", *_asymmetry(observed))
+
         share = observed.get("late_night_share")
         if isinstance(share, (int, float)) and share >= 0.3 and signal.worker != "baseline":
             add("late_night_activity",
                 f"{round(float(share) * 100)}% of sampled activity falls between 01:00 and 04:00",
                 [signal.url or f"{signal.worker}:{signal.kind}"])
+
+    if dating_via_email and dating_via_handle:
+        add("stealth_dating_app_presence",
+            "two independent identifiers converge on a dating-shaped platform",
+            [f"email registration: {', '.join(sorted(dating_via_email)[:4])}",
+             f"username claimed: {', '.join(sorted(dating_via_handle)[:4])}"])
 
     if collaborators:
         add("playlist_collaborator", f"{len(collaborators)} outside account(s) adding tracks to shared playlists",

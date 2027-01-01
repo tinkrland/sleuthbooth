@@ -79,6 +79,37 @@ TOOL_SPECS = [
     {
         "type": "function",
         "function": {
+            "name": "record_engagement",
+            "description": "File a caller-supplied interaction with an old post (the 1:43am like on a 2021 photo). Computes how old the post was and what hour the interaction landed in.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "post_created_at": {"type": "string", "description": "when the post was made, ISO date or free text the caller gave"},
+                    "interacted_at": {"type": "string", "description": "when the target interacted with it, ISO"},
+                    "media_type": {"type": "string", "description": "photo, carousel, video, story"},
+                    "author_is_caller": {"type": "boolean", "description": "true if the post is the caller's own"},
+                },
+                "required": ["post_created_at", "interacted_at"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "check_asymmetry",
+            "description": "Compare the caller's unanswered message against the newest public activity already collected. Answers 'is he active and not replying' with timestamps instead of a feeling.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "caller_last_message_at": {"type": "string", "description": "when the caller's message went unread, ISO"},
+                },
+                "required": ["caller_last_message_at"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "flag_signal",
             "description": "Flag a pattern as worth reporting. Use after collection, not before.",
             "parameters": {
@@ -182,6 +213,65 @@ class IntakeDesk:
         )
         return {"recorded": what, "total_caller_observations": len(self.docket.of("manual"))}
 
+    def record_engagement(self, post_created_at: str, interacted_at: str,
+                          media_type: str = "photo", author_is_caller: bool = False) -> dict:
+        """the years-old carousel rule, filed as caller-supplied because it always is."""
+        if not self.docket:
+            return {"error": "open a case first"}
+        from recon.signals import PARTIAL, Signal
+
+        post_at = _parse(post_created_at)
+        seen_at = _parse(interacted_at)
+        if not post_at or not seen_at:
+            return {"error": "need two parseable timestamps", "got": [post_created_at, interacted_at]}
+        age_days = (seen_at - post_at).days
+        observed = {
+            "post_created_at": post_at.isoformat(timespec="minutes"),
+            "interacted_at": seen_at.isoformat(timespec="minutes"),
+            "post_age_days": age_days,
+            "interaction_hour": seen_at.hour,
+            "media_type": (media_type or "photo").lower(),
+            "author_is_caller": bool(author_is_caller),
+        }
+        self.docket.add(
+            Signal("caller", self.docket.subject, "engagement", observed, None, PARTIAL,
+                   "caller-supplied: the desk cannot see the interaction, only the caller's account of it")
+        )
+        deep = age_days >= 365 and not author_is_caller
+        late = 0 <= seen_at.hour <= 4
+        return {
+            "recorded": True,
+            "post_age_days": age_days,
+            "interaction_hour": seen_at.hour,
+            "deep_archive": deep,
+            "late_night": late,
+            "note": "a year-old post is profile excavation, not feed scrolling. it is still their account of it.",
+        }
+
+    def check_asymmetry(self, caller_last_message_at: str) -> dict:
+        """active but ignoring: public activity newer than the unanswered message."""
+        if not self.docket:
+            return {"error": "open a case first"}
+        from recon.signals import PARTIAL, Signal
+
+        mine = _parse(caller_last_message_at)
+        if not mine:
+            return {"error": "need a parseable timestamp", "got": caller_last_message_at}
+        newest, source = _newest_public_activity(self.docket)
+        if not newest:
+            return {"error": "no activity timestamps collected yet", "hint": "run pull_footprint first"}
+        observed = {
+            "caller_last_message_at": mine.isoformat(timespec="minutes"),
+            "max_public_activity_at": newest.isoformat(timespec="minutes"),
+            "gap_hours": round((newest - mine).total_seconds() / 3600, 2),
+            "source": source,
+        }
+        self.docket.add(
+            Signal(source or "caller", self.docket.subject, "asymmetry", observed, None, PARTIAL,
+                   "the message timestamp is caller-supplied; the activity timestamp came from the source named")
+        )
+        return {**observed, "ignoring": observed["gap_hours"] >= 3}
+
     def flag_signal(self, headline: str, why: str = "") -> dict:
         self.flags.append({"headline": headline, "why": why, "source": "desk"})
         return {"flagged": headline, "flags": len(self.flags)}
@@ -225,6 +315,47 @@ class IntakeDesk:
             return {"error": f"bad arguments for {name}: {exc}"}
         except Exception as exc:
             return {"error": f"{name} failed: {exc}"}
+
+
+def _parse(value: str):
+    """timestamps arrive as whatever the caller typed. iso8601 or nothing."""
+    import datetime as dt
+
+    text = (value or "").strip().replace("Z", "+00:00")
+    if not text:
+        return None
+    try:
+        stamp = dt.datetime.fromisoformat(text)
+    except ValueError:
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%Y-%m-%d %H:%M"):
+            try:
+                stamp = dt.datetime.strptime(text, fmt)
+                break
+            except ValueError:
+                stamp = None
+    if stamp is None:
+        return None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=dt.timezone.utc)
+
+
+def _newest_public_activity(docket):
+    """the latest timestamp the docket actually holds, and which source it came from."""
+    newest, source = None, None
+    for sig in docket.of("activity"):
+        candidates = []
+        if sig.observed.get("last_seen"):
+            candidates.append(sig.observed["last_seen"])
+        for post in (sig.observed.get("recent") or [])[:3]:
+            if post.get("at"):
+                candidates.append(post["at"])
+        for entry in (sig.observed.get("entries") or [])[:3]:
+            if entry.get("published"):
+                candidates.append(entry["published"])
+        for raw in candidates:
+            stamp = _parse(str(raw))
+            if stamp and (newest is None or stamp > newest):
+                newest, source = stamp, sig.source
+    return newest, source
 
 
 def _reachable() -> list[str]:

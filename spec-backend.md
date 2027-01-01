@@ -26,7 +26,7 @@ curl -s localhost:8080/api/cases/start \
   "case_id": "SB-20270101-tyler-58a790",
   "status": "running",
   "expires_at": "2027-01-02T05:16:40+00:00",
-  "dispatched": ["footprint", "letterboxd", "spotify", "social_diff", "vision"],
+  "dispatched": ["pivot", "email_recon", "letterboxd", "spotify", "social_diff", "vision"],
   "surface": {
     "resolved": true, "handle": "tyler", "followers": 337123,
     "avatar_tags": ["studio backdrop portrait", "corporate headshot pose"],
@@ -41,7 +41,7 @@ curl -s localhost:8080/api/cases/start \
 | tier | what | budget | measured (2027-01-01, live) |
 |---|---|---|---|
 | 1 | surface identity + cached avatar cliche tags | 800ms | **145ms** |
-| 2 | 5 collectors in parallel, then synthesis | 180s deadline | **7.8–8.2s** |
+| 2 | stage 1 pivot, then stage 2..n in parallel, then synthesis | 180s deadline | **7.8–8.2s** |
 
 tier 1 runs two probes concurrently (`github`, `bluesky`) and keeps whatever lands inside
 `budget - 150ms`. anything slow is not awaited, it is dispatched. the avatar tagger is the
@@ -54,8 +54,11 @@ reason the cache exists: a vision call costs seconds, so tier 1 serves cached ta
 ```
 client ──▶ engine/api.py (fastapi, stateless)
                  │  tier 1: workers/surface.py
-                 └──▶ engine/queue.py ──▶ celery chord ──▶ workers/*  ──┐
+                 └──▶ engine/queue.py ──▶ celery chain of chords ──▶ stages
                               (thread pool if no broker)                 │
+                        stage 1  pivot
+                        stage 2  email_recon + letterboxd + spotify
+                                 + social_diff + vision, in parallel      │
                  ┌───────────────────────────────────────────────────────┘
                  ▼
          engine/analysis (baseline, threat_score, payload, synthesize)
@@ -68,7 +71,8 @@ client ──▶ engine/api.py (fastapi, stateless)
 
 | worker | real mechanism | honest limit |
 |---|---|---|
-| `footprint` | `maigret --top-sites N` (2,500 sites at depth `deep`) + `holehe` for each harvested email | both are rate limited from datacenter ips. maigret reported 0 error lines on a 40-site run and heavy bot-protection on larger ones. absence is not proof. |
+| `pivot` (stage 1) | `maigret --top-sites N` (2,500 sites at depth `deep`) **and** `sherlock` concurrently, handle permutations (`tyler_`, `nottyler`), then a bounded crawl of link-in-bio pages (`linktr.ee`, `beacons.ai`, `carrd.co`, `stan.store`) for outbound platform handles and addresses | both enumerators are rate limited from datacenter ips. a variant that resolves is a candidate, not the same person. the crawl stops at `max_depth` / `max_nodes`. absence is not proof. |
+| `email_recon` (stage 2) | `holehe` on every address stage 1 harvested, plus `ghunt` when `GHUNT_COOKIES` exists | holehe is loud from datacenter ips, so a negative is not proof. ghunt needs an authenticated google session, which the desk will not manufacture, so it reports `needs-key` |
 | `letterboxd` | rss `pubDate` for both parties, `abs(t1-t2) <= 6h` join, plus same-day fallback on `watchedDate` | `pubDate` is each user's local diary time, so the delta carries a timezone offset. it narrows a window, it does not prove a sofa. |
 | `spotify` | resolves the account from the seed, then enumerates playlists itself: profile listing, owner-filtered `/search`, browser scrape, caller ids as a last resort. then `added_at` histograms and `added_by` contributors | needs `SPOTIFY_CLIENT_ID` / `SECRET`. `/users/{id}/playlists` returns 403 on apps created after nov 2024, which is expected. no follower list, no private listening. |
 | `social_diff` | bluesky `getFollows` + github `/following` snapshots, set difference vs the stored snapshot, burner heuristic | instagram and venmo have no public route. the playwright path is described and not installed; nothing here pretends otherwise. |
@@ -84,17 +88,22 @@ a concrete observation contributes nothing.
 
 | ioc | weight |
 |---|---|
+| two identifiers converging on a dating-shaped platform | 30 |
 | hidden alt account | 25 |
-| public playlist kept off the profile | 14 |
+| engagement with a post over a year old (caller-supplied) | 22 |
 | email linked to a dating-shaped platform | 20 |
+| public activity after an unanswered message (caller-supplied) | 18 |
 | co-watch outside the target's own taste | 18 |
 | new follow with burner shape | 15 |
+| public playlist kept off the profile | 14 |
 | late-night activity share >= 30% | 12 |
 | co-watch inside the window | 10 |
 | outside account adding tracks to a shared playlist | 8 |
 | unfollow burst | 8 |
 | account younger than 120 days | 8 |
 | 8+ public profiles under one handle | 5 |
+
+`domain-ontology.md` carries the gate for each one, and a test fails if the two drift apart.
 
 bands: `0-24 clear`, `25-54 elevated`, `55+ high`, and a separate `insufficient` band with a
 **null score** when no source returned live data. a zero would be a lie, so the engine refuses
@@ -152,9 +161,14 @@ celery -A engine.celery_app worker -c 4 -l info
 psql $SLEUTH_DATABASE_URL -f engine/persistence/schema.sql
 
 # prove it
-python3 -m unittest discover -s tests -v     # 14 tests, no network
+python3 -m unittest discover -s tests -v     # 58 tests, no network
 python3 -m engine.demo torvalds --candidates dave --depth surface
 ```
+
+a case runs its stages in order because stage 2 consumes stage 1's output: email recon cannot
+reverse-look-up addresses the pivot has not found yet. workers inside a stage run in parallel.
+the inline thread pool and the celery chain do exactly the same thing in the same order, which
+is what `TestStagedPipeline` asserts.
 
 `GET /healthz` reports which backend each layer actually selected, and every dossier carries
 the same `mode` block, so a report can never claim redis when it ran on memory.

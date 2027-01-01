@@ -24,6 +24,9 @@ class StartRequest(BaseModel):
     social_sources: list[str] = Field(default_factory=lambda: ["bluesky", "github"])
     depth: Literal["surface", "standard", "deep"] = "standard"
     case_ttl_s: int | None = Field(default=None, description="override the 24h default, never above it")
+    max_depth: int = Field(default=1, ge=0, le=3, description="how many pivots deep to recurse")
+    max_nodes: int = Field(default=6, ge=1, le=25, description="hard ceiling on expanded nodes")
+    follow_variants: bool = Field(default=True, description="enumerate tyler_, tylerr, nottyler too")
 
 
 class Entity(BaseModel):

@@ -31,6 +31,18 @@ LIVE_MODEL = os.environ.get("SLEUTH_LIVE_MODEL", "zai-org/GLM-5.3-Flash")
 SPOTIFY_CLIENT_ID = os.environ.get("SPOTIFY_CLIENT_ID", "")
 SPOTIFY_CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
 
+# ---- stage 1 / stage 2 pivot -------------------------------------------------
+MAX_PIVOT_DEPTH = int(os.environ.get("SLEUTH_MAX_PIVOT_DEPTH", "1"))
+MAX_PIVOT_NODES = int(os.environ.get("SLEUTH_MAX_PIVOT_NODES", "6"))
+
+# platforms where a registration is itself the finding. one list, shared by stage 1
+# (username claimed) and stage 2 (email registered), so the two can corroborate.
+SENSITIVE_SITES = frozenset({
+    "hinge", "tinder", "bumble", "grindr", "okcupid", "plenty of fish", "pof",
+    "onlyfans", "ashleymadison", "feeld", "coffee meets bagel", "happn", "badoo",
+    "match", "eharmony", "raya", "seeking", "adultfriendfinder",
+})
+
 # ---- correlation -------------------------------------------------------------
 CO_WATCH_WINDOW_HOURS = float(os.environ.get("SLEUTH_CO_WATCH_WINDOW", "6"))
 LATE_NIGHT_HOURS = (1, 4)

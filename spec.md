@@ -87,7 +87,8 @@ env: `NEBIUS_API_KEY` (or `NEBIUS_STATIC_KEY_ID` + `NEBIUS_STATIC_KEY_SECRET`), 
 
 1. telephony. `research/VOICE_STACK.md` has the comparison and the recommendation.
 2. disambiguation step before collection: ask which of the collided identities is the subject,
-   and let the caller pin one. right now collision is detected after the fact.
+   and let the caller pin one. right now collision is detected after the fact, and stage 1
+   marks every handle permutation as a candidate rather than a match.
 3. a `sources/evidence.py` adapter for caller screenshots: caller describes or uploads, the desk
    extracts handles and dates, files them as `manual`. the group chat already does this by hand.
 4. session memory across calls: the same caller calling about the same subject twice should not

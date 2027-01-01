@@ -109,7 +109,7 @@ class Graph:
             with self._pg.cursor() as cur:
                 cur.execute(
                     """insert into cases (case_id, seed, entity_key, score, band, embedding, created_at)
-                       values (%s,%s,%s,%s,%s,%s,%s) on conflict (case_id) do update
+                       values (%s,%s,%s,%s,%s,%s::vector,%s) on conflict (case_id) do update
                        set score=excluded.score, band=excluded.band, embedding=excluded.embedding""",
                     (case_id, seed, entity_key, score, band, blob, now),
                 )

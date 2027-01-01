@@ -15,7 +15,14 @@ from . import config
 from .schemas import SourceAuditEntry
 from .store import store
 
-WORKERS = ["footprint", "letterboxd", "spotify", "social_diff", "vision"]
+# the pipeline is staged because stage 2 consumes stage 1's output: email recon cannot
+# reverse-look-up addresses the pivot has not found yet. stages run in order, workers
+# inside a stage run in parallel.
+STAGES: list[list[str]] = [
+    ["pivot"],
+    ["email_recon", "letterboxd", "spotify", "social_diff", "vision"],
+]
+WORKERS = [worker for stage in STAGES for worker in stage]
 
 _POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="sleuth")
 _ACTIVE: dict[str, list] = {}
@@ -66,25 +73,35 @@ def _synthesize(case_id: str) -> None:
     synthesize(case_id)
 
 
+def _run_stage(names: list[str], case_id: str, params: dict) -> None:
+    futures = [_POOL.submit(run_worker, name, case_id, params) for name in names]
+    for future in futures:
+        try:
+            future.result(timeout=config.WORKER_DEADLINE)
+        except Exception:
+            pass
+
+
 def dispatch(case_id: str, params: dict, workers: list[str] | None = None) -> list[str]:
-    """fan out every worker, then synthesize. returns the workers dispatched."""
-    names = workers or WORKERS
+    """run the stages in order, then synthesize. returns the workers dispatched."""
+    if workers:
+        stages = [workers]
+    else:
+        stages = STAGES
+    names = [name for stage in stages for name in stage]
+
     if config.broker_available():
         try:
-            from .celery_app import run_case
+            from .celery_app import run_stages
 
-            run_case.delay(case_id, params, names)
+            run_stages.delay(case_id, params, stages)
             return names
         except Exception:
             pass  # fall through to inline
 
     def drive() -> None:
-        futures = [_POOL.submit(run_worker, name, case_id, params) for name in names]
-        for future in futures:
-            try:
-                future.result(timeout=config.WORKER_DEADLINE)
-            except Exception:
-                pass
+        for stage in stages:
+            _run_stage(stage, case_id, params)
         _synthesize(case_id)
 
     thread = threading.Thread(target=drive, name=f"chord-{case_id}", daemon=True)

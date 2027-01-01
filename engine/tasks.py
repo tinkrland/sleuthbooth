@@ -9,7 +9,8 @@ from .schemas import Dossier, Entity, Signal, SourceAuditEntry
 from .store import store
 
 WORKER_MODULES = {
-    "footprint": "engine.workers.footprint",
+    "pivot": "engine.workers.pivot",
+    "email_recon": "engine.workers.email_recon",
     "letterboxd": "engine.workers.letterboxd",
     "spotify": "engine.workers.spotify",
     "social_diff": "engine.workers.social_diff",
@@ -32,6 +33,9 @@ def build_params(dossier: Dossier) -> dict:
         "social_sources": subject.get("social_sources") or ["bluesky", "github"],
         "window_hours": subject.get("window_hours"),
         "depth": subject.get("depth", "standard"),
+        "max_depth": subject.get("max_depth"),
+        "max_nodes": subject.get("max_nodes"),
+        "follow_variants": subject.get("follow_variants", True),
     }
 
 

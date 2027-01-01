@@ -25,6 +25,8 @@ def analyse(docket: Docket) -> list[dict]:
     findings += _mentions(docket)
     findings += _silence(docket)
     findings += _collision(docket)
+    findings += _deep_archive(docket)
+    findings += _asymmetry(docket)
     order = {"high": 0, "medium": 1, "low": 2}
     return sorted(findings, key=lambda f: order.get(f["severity"], 3))
 
@@ -196,6 +198,56 @@ def _silence(docket: Docket) -> list[dict]:
                     "last activity older than 14 days",
                 )
             )
+    return out
+
+
+def _deep_archive(docket: Docket) -> list[dict]:
+    """the years-old carousel rule. caller-supplied, and labelled as such in the report."""
+    out = []
+    for sig in docket.of("engagement"):
+        obs = sig.observed
+        age = obs.get("post_age_days")
+        if not isinstance(age, int) or age < 365 or obs.get("author_is_caller"):
+            continue
+        hour = obs.get("interaction_hour")
+        late = isinstance(hour, int) and 0 <= hour <= 4
+        carousel = str(obs.get("media_type") or "").lower() == "carousel"
+        if not (late or carousel):
+            continue
+        shape = ", ".join(x for x in [("carousel" if carousel else ""),
+                                      (f"at {hour:02d}:00" if late else "")] if x)
+        out.append(
+            _finding(
+                "high" if (late and carousel) else "medium",
+                f"engagement with a {age}-day-old post ({shape})",
+                "Deliberate profile excavation rather than feed scrolling: the post is older than a year and the "
+                "interaction landed in the small hours or on a multi-photo dump. Caller-supplied, not observed by the desk.",
+                f"post {obs.get('post_created_at')} / interaction {obs.get('interacted_at')}",
+                "post age >= 365 days AND (carousel OR 00:00-04:00), caller-supplied",
+            )
+        )
+    return out
+
+
+def _asymmetry(docket: Docket) -> list[dict]:
+    """active but ignoring: the newest public timestamp beats the unanswered message."""
+    out = []
+    for sig in docket.of("asymmetry"):
+        obs = sig.observed
+        gap = obs.get("gap_hours")
+        if not isinstance(gap, (int, float)) or gap < 3:
+            continue
+        out.append(
+            _finding(
+                "high",
+                f"public activity {gap:.1f}h after the caller's message went unanswered",
+                f"The message has been sitting since {obs.get('caller_last_message_at')} and {obs.get('source')} "
+                f"shows activity at {obs.get('max_public_activity_at')}. That rules out 'he has not looked at his "
+                "phone', and rules out nothing else.",
+                f"{obs.get('source')} activity timestamp",
+                "max public activity > caller last message AND gap >= 3h",
+            )
+        )
     return out
 
 

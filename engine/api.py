@@ -83,6 +83,9 @@ def start_case(request: StartRequest) -> StartResponse:
             "playlist_ids": request.playlist_ids,
             "social_sources": request.social_sources,
             "window_hours": config.CO_WATCH_WINDOW_HOURS,
+            "max_depth": request.max_depth,
+            "max_nodes": request.max_nodes,
+            "follow_variants": request.follow_variants,
         },
         surface=surface,
         progress=Progress(total=len(queue.WORKERS), done=0,
@@ -102,11 +105,21 @@ def start_case(request: StartRequest) -> StartResponse:
         "playlist_ids": request.playlist_ids,
         "social_sources": request.social_sources,
         "window_hours": config.CO_WATCH_WINDOW_HOURS,
+        "max_depth": request.max_depth,
+        "max_nodes": request.max_nodes,
+        "follow_variants": request.follow_variants,
     }
     dispatched = queue.dispatch(case_id, params)
 
-    dossier.timings_ms["tier1_total"] = int((time.time() - started) * 1000)
-    store().mutate(case_id, lambda d: d)
+    # the local dossier was saved before dispatch, so the tier-1 total has to be folded
+    # into the stored copy explicitly. a lambda returning the argument would drop it.
+    tier1_total = int((time.time() - started) * 1000)
+
+    def stamp(current):
+        current.timings_ms["tier1_total"] = tier1_total
+        return current
+
+    store().mutate(case_id, stamp)
 
     return StartResponse(
         case_id=case_id,

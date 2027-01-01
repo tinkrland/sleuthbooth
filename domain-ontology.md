@@ -1,69 +1,77 @@
 # domain ontology & deterministic heuristics: thesleuthbooth
 
+status: reconciled with the code on 2027-01-01. `engine/analysis/threat_score.py` is the
+authority; this file is the argument you can have with it. `tests/test_stages.py` fails if the
+weight table below drifts from `WEIGHTS` in that file, because a spec that quietly disagrees
+with the scorer is worse than no spec.
 
-## core objective for the coding agent
+## core objective
 
-you are building the backend intelligence engine for thesleuthbooth, an automated osint and personal threat-intelligence platform.
-the core thesis: "situationships" do not exist; they are a euphemism for low effort or active roster management. your job is to translate chronically online pattern recognition into deterministic, testable python heuristics that detect when a target ("him") is breadcrumbing the caller while maintaining secret connections with third parties (e.g., "sophia").
-implement the exact deterministic anomaly rules below.
+thesleuthbooth is an automated osint and personal threat-intelligence engine. the thesis:
+"situationships" are a euphemism for low effort or active roster management. the job is to
+translate chronically online pattern recognition into deterministic, testable python, and to
+refuse to output a number that the evidence does not support.
 
-## deterministic pattern rules (indicators of compromise)
+## the one scoring rule
 
+an indicator without evidence contributes nothing. every point in the score comes from a
+signal with a url or a concrete observed value, and a case with no live source and no resolved
+identity returns `null`, band `insufficient`, rather than a flattering zero.
 
-### deep-archive photo dump engagement (the "years-old carousel" rule)
-- data source: public post metadata (post_created_at, media_type, carousel_slide_count) and interaction timestamps.
-- rule: compute post_age_days = (interaction_ts - post_created_at).days.
-- trigger condition: post_age_days >= 365 AND post_author != caller.
-- severity multiplier (+15 pts): if media_type == "CAROUSEL" (a multi-photo dump) OR interaction_hour between 00:00 and 04:00, upgrade severity to DEEP_ARCHIVE_DUMP_LURK (proves deliberate profile excavation, not accidental feed scrolling).
+## indicator table
 
-### active-status vs. reply asymmetry (the "active but ignoring you" rule)
-- data source: caller-supplied timestamp of last unread message (caller_last_msg_ts) vs. all scraped public telemetry timestamps (spotify_added_at, letterboxd_logged_at, venmo_tx_ts, new_follow_ts, public_like_ts, last_active_status).
-- rule: find the maximum timestamp across all public activity feeds (max_public_activity_ts).
-- trigger condition: max_public_activity_ts > caller_last_msg_ts AND (now - caller_last_msg_ts) >= 3 hours.
-- classification: ACTIVE_ONLINE_IGNORING_CALLER (mathematically disproves "i haven't looked at my phone all day").
+| indicator id | weight | signal kind | gate |
+|---|---|---|---|
+| `stealth_dating_app_presence` | 30 | `email_registration` + `username_presence` | both routes independently name a dating-shaped platform. one route alone is already counted below, so this is corroboration, not a second charge for the same fact |
+| `hidden_alt_account` | 25 | `username_presence`, `email_registration` | handle claimed on a dating-shaped platform, or one email registered on 25+ sites |
+| `deep_archive_dump_lurk` | 22 | `deep_archive_engagement` | post age >= 365 days, not the caller's own post, AND (carousel media OR interaction between 00:00 and 04:00). caller-supplied |
+| `email_linked_dating_app` | 20 | `email_registration` | an address from stage 2 is registered on hinge, bumble, tinder, feeld, grndr, raya and friends |
+| `active_online_ignoring` | 18 | `activity_asymmetry` | newest public activity is later than the caller's unanswered message AND the gap is >= 3 hours. caller supplies the message time |
+| `co_watch_off_baseline` | 18 | `off_baseline_co_watch` | a co-watched title sits outside the target's own logged films |
+| `burner_new_follow` | 15 | `new_follows` | a new follow with burner shape (no avatar, empty bio, <= 5 followers, account <= 90 days, generated-looking handle) |
+| `unlisted_public_playlist` | 14 | `unlisted_public_playlist` | a public playlist that is deliberately absent from the profile listing |
+| `late_night_activity` | 12 | any activity signal | late-night share >= 30% of sampled timestamps, 01:00 to 04:00 |
+| `co_watch_in_window` | 10 | `temporal_cooccurrence` | same film, both logged inside the window (default 6h) |
+| `playlist_collaborator` | 8 | `playlist_collaborator` | an outside account adding tracks to a shared playlist. one indicator however many playlists, because five playlists is not five times the finding |
+| `unfollow_burst` | 8 | `unfollows` | 3+ accounts dropped since the stored snapshot |
+| `account_freshness` | 8 | tier-1 surface | primary account younger than 120 days |
+| `multi_platform_presence` | 5 | `username_presence` | 8+ public profiles under one handle |
 
-### stealth dating app detection (the "secret hinge/bumble" rule)
+## bands
 
-#### data source:
-- emails extracted during stage-1 link-in-bio / github / domain recon (worker_pivot).
-- target's public profile avatars across instagram, spotify, linkedin, and letterboxd.
-- trigger conditions:
-	- email registration check (holehe): any extracted email returns exists: true on hinge, bumble, tinder, or feeld.
-	- cross-platform avatar reuse (perceptual_hash): target's public avatar matches an indexed dating-profile photo or uses a freshly cropped solo photo not yet posted to his main grid.
-	- account state change: target suddenly adds a new prompt-style bio or updates his spotify top artists (common pre-dating-app profile refresh behavior).
-- classification: STEALTH_DATING_APP_PRESENCE.
+| band | score | verdict shape |
+|---|---|---|
+| `clear` | 0 to 24 | nothing crossed a threshold. absence of signals is a finding, not a promise |
+| `elevated` | 25 to 54 | pattern present, strength moderate. the file supports asking one direct question |
+| `high` | 55 to 100 | multiple indicators of compromise. the desk still refuses to call it a verdict about a person |
+| `insufficient` | `null` | no source returned live data, or no identifier resolved. a zero would be a lie |
 
-### temporal co-occurrence (the "watch party" rule)
+## the two caller-supplied rules
 
-- data source: letterboxd public rss feeds (/rss/) or spotify collaborative playlists.
-- rule: compare target timestamps against any recurring third-party handle (suspects).
-- trigger condition: target.film_title == suspect.film_title AND abs(target.timestamp - suspect.timestamp) <= 6 hours.
-- severity multiplier (+25 pts): if film.genre is romance or drama (e.g., the notebook, normal people) AND < 15% of the target's historical watch logs are in that genre, flag as UNAUTHORIZED_WATCH_PARTY.
+these exist because the signal they need is not public. they are filed at `partial`
+confidence, labelled caller-supplied in the report, and they never pretend otherwise.
 
-### lateral movement to secondary/burner nodes (the "spam account" rule)
+**deep archive dump lurk** (the "1:43am like on a 2021 photo" rule). the caller gives two
+timestamps and the media type. the desk computes `post_age_days` and `interaction_hour`.
+a year-old post is profile excavation rather than feed scrolling, and the desk says so
+without claiming it saw the like.
 
-- data source: recursive link-in-bio crawling (linktr.ee, beacons.ai), username permutations (maigret), and periodic following-list diffs (current_following - previous_following).
-- trigger condition: target follows a newly discovered low-follower/high-privacy account (followers < 150, no full name in bio, repeated letters/underscores in handle like sophiaa.priv).
-- classification: LATERAL_MOVEMENT_TO_BURNER.
+**active status vs reply asymmetry** (the "active but ignoring you" rule). the caller gives
+when their message went unread; the desk compares it against the newest timestamp it actually
+collected. it reports the gap in hours. it does not report what the gap means.
 
-### cryptic ledger micro-transactions (the "venmo emoji" rule)
+## deliberately not implemented, and why
 
-- data source: public venmo feed (venmo.com<handle>).
-- trigger condition: transaction involving a recurring third-party name where note is a single food/drink/transit emoji (🍜, ☕, 🍵, 🚕, 🍷) OR timestamp is between 22:00 and 03:00.
-- classification: CRYPTIC_VENMO_LEDGER.
+| rule from the pitch | status | reason |
+|---|---|---|
+| cryptic venmo ledger (emoji notes, 22:00 to 03:00) | not implemented | venmo closed its public api to new integrations in 2016 and flipped new accounts to friends-only feeds in may 2026. the profile page is client-rendered. there is no honest source, so the rule stays a caller observation |
+| stealth dating app via avatar perceptual hash | not implemented | needs an indexed corpus of dating-profile photos, which does not exist publicly. the email route (holehe) and the username route (maigret) are the two that do exist |
+| instagram comment velocity, story activity | not implemented | no public read api. a managed scraper is a paid dependency and a legal position we have not taken |
+| "he liked a girl's 2021 post" as a collected fact | not implemented | requires the caller's own logged-in view of a private interaction. the desk never logs in as anyone, so this arrives as a caller observation or not at all |
 
-## deterministic scoring & verdict mapping
+## adding a rule
 
-every triggered rule adds weighted points to threat_score (capped at 100):
-- STEALTH_DATING_APP_PRESENCE: +50
-- UNAUTHORIZED_WATCH_PARTY: +45
-- DEEP_ARCHIVE_DUMP_LURK (years-old photo dump): +40
-- ACTIVE_ONLINE_IGNORING_CALLER: +35
-- LATERAL_MOVEMENT_TO_BURNER: +30
-- CRYPTIC_VENMO_LEDGER: +25
-
-## output verdict rules (for threat_score.py)
-
-- 0–29 (LOW_SIGNAL): "insufficient public telemetry to confirm roster activity, though baseline effort remains suspect."
-- 30–69 (ELEVATED_RISK): "multiple indicators of compromise detected. he is active online while ignoring your message and keeping options open."
-- 70–100 (CRITICAL_ROSTER_DETECTED): "high-confidence roster management confirmed. this is not a complicated situationship—he simply does not like you very much."
+1. emit a signal with a `kind` that names the observation, not the conclusion
+2. add the id and weight to `WEIGHTS`, and a row to the table above
+3. gate it on evidence in `compute()`. if you cannot write the evidence line, the rule is a
+   vibe and it does not ship
