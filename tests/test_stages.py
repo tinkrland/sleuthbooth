@@ -173,6 +173,39 @@ class TestPivotWorker(unittest.TestCase):
                             if s.kind == "username_presence"))
 
 
+class TestMaigretParser(unittest.TestCase):
+    """pinned to real maigret 0.6.8 output, captured 2027-01-01 in the maritime sandbox."""
+
+    def _report(self):
+        import json
+
+        return json.loads((REPO / "tests" / "fixtures" / "maigret_report_torvalds.json").read_text())
+
+    def test_real_report_parses(self):
+        from engine.workers.pivot import parse_report
+
+        found = parse_report(self._report())
+        self.assertEqual(len(found), 15)
+        self.assertTrue(all(hit["url"] for hit in found))
+
+    def test_extracted_ids_survive_the_parse(self):
+        from engine.workers.pivot import parse_report
+
+        github = next(hit for hit in parse_report(self._report()) if hit["site"] == "GitHub")
+        self.assertEqual(github["confidence"], "high")
+        self.assertEqual(github["ids"]["fullname"], "Linus Torvalds")
+        self.assertIn("location", github["ids"])
+
+    def test_unclaimed_sites_are_dropped(self):
+        from engine.workers.pivot import parse_report
+
+        data = self._report()
+        self.assertTrue(parse_report(data))
+        data["GitHub"]["status"]["status"] = "Available"
+        sites = {hit["site"] for hit in parse_report(data)}
+        self.assertNotIn("GitHub", sites)
+
+
 class TestEmailRecon(unittest.TestCase):
     def test_emails_are_read_off_the_dossier(self):
         from engine.workers.email_recon import emails_for

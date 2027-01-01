@@ -64,8 +64,20 @@ def run_maigret(handle: str, top_sites: int | None = None) -> dict:
     except json.JSONDecodeError as exc:
         return {"error": f"maigret report unreadable: {exc}"}
 
-    found = []
-    for site_name, blob in data.items():
+    found = parse_report(data)
+    errors = len(re.findall(r"error", (proc.stderr or "").lower()))
+    return {"handle": handle, "top_sites": top, "found": found, "error_mentions": errors}
+
+
+def parse_report(data: dict) -> list[dict]:
+    """maigret's `--json simple` shape, as pure as it gets.
+
+    blob["status"] carries the verdict, the url, the confidence and the extracted ids. the
+    fixture in tests/fixtures is real output from maigret 0.6.8, so this parser is pinned to
+    something that actually existed rather than to the documentation.
+    """
+    found: list[dict] = []
+    for site_name, blob in (data or {}).items():
         status = (blob or {}).get("status") or {}
         if str(status.get("status", "")).lower() not in ("claimed", "found"):
             continue
@@ -78,8 +90,7 @@ def run_maigret(handle: str, top_sites: int | None = None) -> dict:
                 "ids": status.get("ids") or {},
             }
         )
-    errors = len(re.findall(r"error", (proc.stderr or "").lower()))
-    return {"handle": handle, "top_sites": top, "found": found, "error_mentions": errors}
+    return found
 
 
 SHERLOCK_LINE = re.compile(r"^\[\+\]\s*([^:]+):\s*(\S+)", re.MULTILINE)
