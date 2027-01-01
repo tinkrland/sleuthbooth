@@ -2,7 +2,7 @@
 
 *hello, you've reached thesleuthbooth.* <br>
 *how can we help you? <br>*
-> saas: situationship as a service.
+> know your situationship
 
 the real threat actors were men who had you on a roster all along.
 
@@ -16,7 +16,8 @@ while most cyber tools today focus on business intelligence, attack/defense for 
 
 organizations spend millions on threat intelligence and digital forensics to monitor their attack surface, yet individuals navigating modern dating are left completely defenseless against bad actors.
 
-<img width="1397" height="736" alt="image" src="https://github.com/user-attachments/assets/cd961f21-40f0-4034-a9c1-3635793bf5e9" />
+<img width="1728" height="910" alt="image" src="https://github.com/user-attachments/assets/b8b9e367-f126-4892-9f79-0c8042381468" />
+
 
 
 ### solution
@@ -62,9 +63,11 @@ at sleuthbooth, we believe in the living tree doctrine and sit on the uncaptured
 
 we're disrupting the traditional private investigation industry by making microcheating detection accessible to the chronically online. `# romantic paranoia as a service (rpaas)`, `# situationship as a service`, ` # emotional resource investigating`
 
-instead of drawing cards to tell you he has complicated feelings, thesleuthbooth collects the tea, organises the publicly visible evidence, and gives you a suspiciously professional-looking report. 
+instead of drawing cards to tell you he has complicated feelings, thesleuthbooth collects the tea, organises the publicly visible evidence, and gives you a suspiciously professional-looking report. while the former methods rely on intuition, we rely on data and documentation. 
 
-so you no longer have to ask the universe if he's the one. the universe has been replaced by a search database. while these methods may rely on intuition, we rely on data and documentation. *we don't predict your future. we investigate your present*
+so you no longer have to ask the ubiquitous "universe" if he's the one since the universe has been replaced by a search database. 
+
+> *we don't predict your future. we investigate your present*
 
 
 
