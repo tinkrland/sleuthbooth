@@ -7,7 +7,7 @@ rather than a flattering zero. the number is a conversation opener, not a verdic
 
 from __future__ import annotations
 
-from .. import config
+from .. import config, forensics
 from ..schemas import Dossier, Indicator, Score
 
 WEIGHTS = {
@@ -25,6 +25,8 @@ WEIGHTS = {
     "unfollow_burst": 8,
     "account_freshness": 8,
     "multi_platform_presence": 5,
+    "synchronised_activity_window": 12,
+    "saved_track_burst": 8,
 }
 
 BANDS = ((0, 24, "clear"), (25, 54, "elevated"), (55, 100, "high"))
@@ -165,6 +167,27 @@ def compute(dossier: Dossier) -> Score:
                     f"{observed.get('pair_count')} co-watch(es) inside {observed.get('window_hours')}h with "
                     f"{observed.get('with')}",
                     [f"{p.get('film')} delta {p.get('delta_hours')}h" for p in pairs[:4]])
+
+        if signal.kind == "cross_source_window":
+            target_windows = int(observed.get("target_windows") or 0)
+            if target_windows >= 2:
+                sample = next((w for w in (observed.get("windows") or [])
+                               if forensics.TARGET in (w.get("subjects") or [])), {})
+                add("synchronised_activity_window",
+                    f"{target_windows} window(s) where {len(observed.get('sources') or [])} independent sources "
+                    f"were both active within {observed.get('window_hours')}h",
+                    [f"sources: {', '.join(observed.get('sources') or [])}",
+                     f"example {sample.get('start')} to {sample.get('end')}",
+                     f"around {', '.join(sample.get('detail') or [])}"])
+
+        if signal.kind == "saved_track_burst":
+            bursts = observed.get("bursts") or []
+            if bursts:
+                biggest = max(bursts, key=lambda b: b.get("count") or 0)
+                add("saved_track_burst",
+                    f"{len(bursts)} burst(s) of saves, largest {biggest.get('count')} inside "
+                    f"{biggest.get('window_minutes')} min",
+                    [f"{biggest.get('start')} to {biggest.get('end')}"])
 
         if signal.kind == "off_baseline_co_watch":
             add("co_watch_off_baseline",

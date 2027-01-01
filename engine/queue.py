@@ -21,6 +21,9 @@ from .store import store
 STAGES: list[list[str]] = [
     ["pivot"],
     ["email_recon", "letterboxd", "spotify", "social_diff", "vision"],
+    # stage 3 correlates what stages 1 and 2 already brought back, so it can only run
+    # once their signals are in the dossier. it makes no network calls of its own.
+    ["forensics"],
 ]
 WORKERS = [worker for stage in STAGES for worker in stage]
 

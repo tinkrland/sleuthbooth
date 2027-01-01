@@ -35,6 +35,8 @@ identity returns `null`, band `insufficient`, rather than a flattering zero.
 | `playlist_collaborator` | 8 | `playlist_collaborator` | an outside account adding tracks to a shared playlist. one indicator however many playlists, because five playlists is not five times the finding |
 | `unfollow_burst` | 8 | `unfollows` | 3+ accounts dropped since the stored snapshot |
 | `account_freshness` | 8 | tier-1 surface | primary account younger than 120 days |
+| `synchronised_activity_window` | 12 | `cross_source_window` | at least 2 windows where two independent sources were both active for the same subject inside 6h. letterboxd pubDate carries a per-user timezone offset, so the window is 6h and the signal is `partial` |
+| `saved_track_burst` | 8 | `saved_track_burst` | 6+ tracks saved inside 60 minutes. a bulk import looks identical, so this is a window to read, not a finding |
 | `multi_platform_presence` | 5 | `username_presence` | 8+ public profiles under one handle |
 
 ## bands
