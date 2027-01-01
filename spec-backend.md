@@ -74,6 +74,7 @@ client ──▶ engine/api.py (fastapi, stateless)
 | `pivot` (stage 1) | `maigret --top-sites N` (2,500 sites at depth `deep`) **and** `sherlock` concurrently, handle permutations (`tyler_`, `nottyler`), then a bounded crawl of link-in-bio pages (`linktr.ee`, `beacons.ai`, `carrd.co`, `stan.store`) for outbound platform handles and addresses | both enumerators are rate limited from datacenter ips. a variant that resolves is a candidate, not the same person. the crawl stops at `max_depth` / `max_nodes`. absence is not proof. sherlock 0.16 claimed 119 sites for one well-known handle, so its hits are filed `partial` and never count toward multi-platform presence on their own. |
 | `email_recon` (stage 2) | `holehe` on every address stage 1 harvested, plus `ghunt email <addr> --json` when a session is present | holehe is loud from datacenter ips, so a negative is not proof. ghunt needs an authenticated google session, which the desk will not manufacture, so it reports `needs-key` until one is handed over |
 | `forensics` (stage 3) | no network at all: one utc timeline built from every signal that carries a real clock (`letterboxd` pubDate, `spotify` added_at), then the windows where two independent sources were both active inside 6h, plus bursts of 6+ saves in one hour | a window is arithmetic, not proof: pubDate is diary-log time in each user's own timezone, so it carries a few hours of offset error and the signal stays `partial`. with fewer than two clocked sources the stage reports `blocked` rather than a quiet zero |
+| `resolve` (stage 4) | no network: union-find over the dossier's identifiers. joins on identifier equality (a platform profile carrying the handle) and on an email local-part matching a handle, which stays `partial`. handle permutations only merge when a second, independent edge corroborates them | the failure mode of this stage is manufacturing people, so a variant alone stays two people and a co-watch stays an association rather than an identity. nothing here raises the score: it decides which accounts are one person and shows the edges that did it |
 | `letterboxd` | rss `pubDate` for both parties, `abs(t1-t2) <= 6h` join, plus same-day fallback on `watchedDate` | `pubDate` is each user's local diary time, so the delta carries a timezone offset. it narrows a window, it does not prove a sofa. |
 | `spotify` | resolves the account from the seed, then enumerates playlists itself: profile listing, owner-filtered `/search`, browser scrape, caller ids as a last resort. then `added_at` histograms and `added_by` contributors | needs `SPOTIFY_CLIENT_ID` / `SECRET`. `/users/{id}/playlists` returns 403 on apps created after nov 2024, which is expected. no follower list, no private listening. |
 | `social_diff` | bluesky `getFollows` + github `/following` snapshots, set difference vs the stored snapshot, burner heuristic | instagram and venmo have no public route. the playwright path is described and not installed; nothing here pretends otherwise. |
@@ -103,6 +104,18 @@ a concrete observation contributes nothing.
 | unfollow burst | 8 |
 | account younger than 120 days | 8 |
 | 8+ public profiles under one handle | 5 |
+
+### skeletons: the sources we cannot reach
+
+`recon/sources/capability.py` holds the matrix, and `recon/sources/registry.py` reads it, so
+there is exactly one place that says a source is unavailable and exactly one reason per
+source. each unreachable source has a module (`venmo`, `instagram`, `tiktok`, `lastfm`,
+`reddit`, `ghunt`) built on `_skeleton.Skeleton`: `collect()` records the refusal on the
+docket and `lookup()` raises, so a caller that forgets to check `status()` fails loudly
+instead of scoring a silent zero as if it had looked. `GET /api/capabilities` reports every
+source with `implemented` and `reachable`, and the demo prints the split.
+
+`ghunt` is the exception: real code, dormant by default. see below.
 
 ### handing ghunt a session
 

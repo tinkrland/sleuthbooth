@@ -24,6 +24,8 @@ STAGES: list[list[str]] = [
     # stage 3 correlates what stages 1 and 2 already brought back, so it can only run
     # once their signals are in the dossier. it makes no network calls of its own.
     ["forensics"],
+    # stage 4 resolves the whole dossier into people, so it runs last of all.
+    ["resolve"],
 ]
 WORKERS = [worker for stage in STAGES for worker in stage]
 

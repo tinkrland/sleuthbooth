@@ -16,6 +16,7 @@ WORKER_MODULES = {
     "social_diff": "engine.workers.social_diff",
     "vision": "engine.workers.vision",
     "forensics": "engine.workers.forensics",
+    "resolve": "engine.workers.resolve",
 }
 
 

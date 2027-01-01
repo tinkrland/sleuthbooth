@@ -45,6 +45,11 @@ def main() -> int:
     print(f"bio         {(start['surface']['bio'] or '-')[:90]}")
     print(f"avatar tags {start['surface']['avatar_tags'] or '(pending, cached only)'}")
     print(f"dispatched  {', '.join(start['dispatched'])}")
+    caps = client.get("/api/capabilities").json()["osint"]
+    reachable = [name for name, entry in caps.items() if entry["reachable"]]
+    dormant = [name for name, entry in caps.items() if not entry["implemented"]]
+    print(f"capability  {len(reachable)}/{len(caps)} reachable ({', '.join(reachable)})")
+    print(f"dormant     {', '.join(dormant)} (skeletons: no honest route yet)")
     print(f"expires     {start['expires_at']}")
 
     deadline = time.time() + args.timeout
@@ -68,6 +73,11 @@ def main() -> int:
         print(f"  +{indicator['weight']:<3} {indicator['label']}")
         for evidence in indicator["evidence"][:2]:
             print(f"        {evidence}")
+    resolved = next((s for s in dossier["signals"] if s["kind"] == "identity_cluster"), None)
+    if resolved:
+        observed = resolved["observed"]
+        print(f"resolved    {observed['resolved_people']} person(s) from {observed['identifiers']} "
+              f"identifier(s), {observed['edges']} edge(s)")
     print("verdict     " + (dossier.get("verdict") or ""))
     print("audit:")
     for entry in dossier["source_audit"]:

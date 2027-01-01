@@ -42,6 +42,13 @@ def parse_ts(value) -> dt.datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.timezone.utc)
 
 
+def _field(obj, name, default=None):
+    """pydantic models and plain dicts both turn up here; ask once, in one place."""
+    if isinstance(obj, dict):
+        return obj.get(name, default)
+    return getattr(obj, name, default)
+
+
 def _event(source: str, subject: str, at: dt.datetime, kind: str, detail: str | None) -> dict:
     return {
         "source": source,
@@ -62,11 +69,11 @@ def timeline(signals) -> list[dict]:
     """
     events: list[dict] = []
     for signal in signals or []:
-        kind = getattr(signal, "kind", None) or (signal or {}).get("kind")
+        kind = _field(signal, "kind")
         source = CLOCKED.get(kind)
         if not source:
             continue
-        observed = getattr(signal, "observed", None) or (signal or {}).get("observed") or {}
+        observed = _field(signal, "observed") or {}
         if kind == "temporal_cooccurrence":
             for hit in observed.get("hits") or []:
                 film = hit.get("film")

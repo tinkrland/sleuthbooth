@@ -15,13 +15,12 @@ negative is not proof of absence.
 
 from __future__ import annotations
 
-import json
 import os
-import pathlib
 import re
 import shutil
 import subprocess
-import tempfile
+
+from recon.sources import ghunt as ghunt_source
 
 from .. import config
 from ..pivot import extract_emails
@@ -50,91 +49,17 @@ def run_holehe(email: str) -> dict:
     return {"email": email, "registered_on": sorted({u.strip() for u in used if u.strip()})}
 
 
-GAIA_RE = re.compile(r"Gaia ID\s*:\s*(\d+)")
-LAST_EDIT_RE = re.compile(r"Last profile edit\s*:\s*([0-9/: ]+)")
-GHUNT_NOT_FOUND = "wasn't found"
-
-
-def ghunt_creds_source() -> str:
-    """which handoff route the operator used, if any: a creds file, or the blob itself."""
-    if os.environ.get("GHUNT_CREDS_FILE", "").strip():
-        return "file"
-    if os.environ.get("GHUNT_CREDS_B64", "").strip():
-        return "blob"
-    return ""
-
-
-def _ghunt_home() -> tuple[str, str]:
-    """put the session where ghunt 2.x looks for it, in a throwaway home.
-
-    ghunt reads <HOME>/.malfrats/ghunt/creds.m: a base64 blob holding cookies, osids and
-    an android master token. we never log in as anyone, so the session is always the
-    operator's own, handed over deliberately. the temp home is deleted afterwards so a
-    case leaves no credentials behind.
-    """
-    source = ghunt_creds_source()
-    if not source:
-        return "", "ghunt needs a session: set GHUNT_CREDS_B64 or GHUNT_CREDS_FILE"
-    home = tempfile.mkdtemp(prefix="ghunt-")
-    target = pathlib.Path(home, ".malfrats", "ghunt")
-    target.mkdir(parents=True, exist_ok=True)
-    if source == "file":
-        shutil.copyfile(os.environ["GHUNT_CREDS_FILE"].strip(), target / "creds.m")
-    else:
-        (target / "creds.m").write_text(os.environ["GHUNT_CREDS_B64"].strip())
-    return home, source
-
-
 def ghunt_status() -> tuple[bool, str]:
-    binary = _which("ghunt")
-    if not binary:
-        return False, "ghunt not installed"
-    if not ghunt_creds_source():
-        return False, "ghunt installed but no session: set GHUNT_CREDS_B64 or GHUNT_CREDS_FILE"
-    return True, "ghunt configured"
+    status, why = ghunt_source.status()
+    return status == "live", why
 
 
 def run_ghunt(email: str) -> dict:
-    """ghunt email <addr> --json <file>, run inside the operator's session."""
-    binary = _which("ghunt")
-    if not binary:
-        return {"error": "ghunt not installed", "email": email}
-    home, note = _ghunt_home()
-    if not home:
-        return {"error": note, "email": email}
-    out_file = pathlib.Path(home, "out.json")
+    """delegate to the adapter, which owns the session and the throwaway home."""
     try:
-        proc = subprocess.run([binary, "email", email, "--json", str(out_file)],
-                              capture_output=True, text=True, timeout=config.GHUNT_TIMEOUT,
-                              env={**os.environ, "HOME": home})
-        stdout, stderr = proc.stdout or "", proc.stderr or ""
-        if proc.returncode != 0:
-            lines = [line for line in (stderr or stdout).strip().splitlines() if line.strip()]
-            return {"error": (lines[-1] if lines else "ghunt failed")[:200], "email": email}
-        if GHUNT_NOT_FOUND in stdout or GHUNT_NOT_FOUND in stderr:
-            return {"email": email, "found": False}
-
-        payload = {}
-        if out_file.is_file():
-            try:
-                payload = json.loads(out_file.read_text())
-            except json.JSONDecodeError:
-                payload = {}
-        gaia = GAIA_RE.search(stdout)
-        last_edit = LAST_EDIT_RE.search(stdout)
-        gaia_id = gaia.group(1) if gaia else (payload.get("personId") if isinstance(payload, dict) else None)
-        return {
-            "email": email,
-            "found": bool(gaia_id or payload),
-            "gaia_id": gaia_id,
-            "last_profile_edit": last_edit.group(1).strip() if last_edit else None,
-            "containers": sorted(payload.get("sourceIds", {})) if isinstance(payload, dict) else [],
-            "raw": stdout[-1500:],
-        }
-    except subprocess.TimeoutExpired:
-        return {"error": f"ghunt exceeded {config.GHUNT_TIMEOUT}s", "email": email}
-    finally:
-        shutil.rmtree(home, ignore_errors=True)
+        return ghunt_source.lookup(email)
+    except ghunt_source.SourceUnavailable as exc:
+        return {"error": str(exc), "email": email}
 
 
 def emails_for(dossier, params: dict) -> list[str]:

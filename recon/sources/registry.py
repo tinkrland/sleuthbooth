@@ -7,7 +7,7 @@ tools is worse than no receptionist at all.
 
 from __future__ import annotations
 
-from . import bluesky, github, letterboxd, steam
+from . import bluesky, github, ghunt, instagram, lastfm, letterboxd, reddit, steam, tiktok, venmo
 
 ADAPTERS = {
     "github": github,
@@ -16,37 +16,40 @@ ADAPTERS = {
     "steam": steam,
 }
 
-# source -> (status, what it gives, why not)
-CAPABILITY: dict[str, tuple[str, str, str]] = {
-    "github": ("live", "identity, activity, event timestamps", ""),
-    "bluesky": ("live", "identity, follower ledger, post activity", ""),
-    "letterboxd": ("live", "watch activity, ratings, rewatch flag", "rss only, api is dead"),
-    "steam": ("live", "identity, presence, playtime", "fields withheld on private profiles"),
-    "reddit": (
-        "blocked",
-        "post and comment history",
-        "www.reddit.com returns 403 to datacenter ips without oauth; needs a registered app or a proxy",
-    ),
-    "venmo": (
-        "unavailable",
-        "payment ledger, transaction notes",
-        "no public api for new integrations since the 2016 developer shutdown; "
-        "public feed default changed to friends-only in may 2026; profile page is client-rendered",
-    ),
-    "instagram": (
-        "unavailable",
-        "follower graph, comment history, story activity",
-        "no public api for this; logged-out scraping only, which needs a managed provider "
-        "(xpoz, hikerapi, bright data) and is out of scope until someone pays for one",
-    ),
-    "spotify": (
-        "needs-key",
-        "public playlists, listening telemetry",
-        "client-credentials app required; user profile endpoint is inconsistent without user auth",
-    ),
-    "lastfm": ("needs-key", "scrobble history", "api key required"),
-    "tiktok": ("unavailable", "engagement, follows", "no public read api"),
+# adapters that exist as a seam and cannot return data yet. they are registered separately
+# so collect_all never pretends to have looked, and so status_table() can still name them.
+SKELETONS = {
+    "ghunt": ghunt,
+    "reddit": reddit,
+    "venmo": venmo,
+    "instagram": instagram,
+    "lastfm": lastfm,
+    "tiktok": tiktok,
 }
+
+from .capability import CAPABILITY  # noqa: F401  re-exported: this module owns the registry view
+
+
+def status_table() -> dict[str, dict]:
+    """every source the desk knows about, what it gives, and why not.
+
+    one table for the api and the demo, so a caller can see that venmo was never looked at
+    rather than inferring it from silence. statuses come from CAPABILITY, which is the
+    single source of truth; a test fails if a skeleton disagrees with it.
+    """
+    table: dict[str, dict] = {}
+    for name, (status, gives, why) in CAPABILITY.items():
+        table[name] = {
+            "status": status,
+            "gives": gives,
+            "why": why,
+            "implemented": name in ADAPTERS or bool(getattr(SKELETONS.get(name), "IMPLEMENTED", False)),
+            "reachable": status == "live",
+        }
+    for name in SKELETONS:
+        table.setdefault(name, {"status": "unavailable", "gives": "", "why": "", "implemented": False,
+                                "reachable": False})
+    return dict(sorted(table.items()))
 
 
 def available() -> list[str]:

@@ -13,7 +13,7 @@ import time
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
-from recon.sources import CAPABILITY
+from recon.sources import CAPABILITY, status_table
 
 from . import config, queue
 from .persistence.graph import graph
@@ -46,9 +46,12 @@ def healthz() -> dict:
 @app.get("/api/capabilities")
 def capabilities() -> dict:
     """what the engine can and cannot reach, in the same language the dossier uses."""
+    table = status_table()
     return {
-        "osint": {name: {"status": status, "gives": gives, "why_not": why}
-                  for name, (status, gives, why) in CAPABILITY.items()},
+        "osint": {name: {"status": entry["status"], "gives": entry["gives"],
+                         "why_not": entry["why"], "implemented": entry["implemented"],
+                         "reachable": entry["reachable"]}
+                  for name, entry in table.items()},
         "workers": queue.WORKERS,
         "mode": config.report_mode(),
     }

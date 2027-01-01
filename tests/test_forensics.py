@@ -177,9 +177,10 @@ class TestIndicator(unittest.TestCase):
 
 
 class TestStaging(unittest.TestCase):
-    def test_forensics_runs_last_and_only_after_the_collectors(self):
-        self.assertEqual(queue.STAGES[-1], ["forensics"])
-        self.assertEqual(queue.WORKERS[-1], "forensics")
+    def test_forensics_runs_after_the_collectors_and_before_resolution(self):
+        self.assertEqual(queue.STAGES.index(["forensics"]), len(queue.STAGES) - 2)
+        self.assertEqual(queue.STAGES[-1], ["resolve"], "resolution is the only stage after this one")
+        self.assertIn("forensics", queue.WORKERS)
         self.assertIn("forensics", tasks.WORKER_MODULES)
 
     def test_correlation_cannot_run_in_the_same_stage_as_what_it_correlates(self):
