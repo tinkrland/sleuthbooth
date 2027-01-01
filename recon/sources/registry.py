@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import os
 
-from . import (bluesky, evidence, github, ghunt, instagram, lastfm, letterboxd, querit, reddit,
-               steam, tiktok, venmo, x)
+from . import (bluesky, evidence, github, ghunt, imessage, instagram, lastfm, letterboxd, querit,
+               reddit, snapchat, steam, tiktok, venmo, x)
 
 ADAPTERS = {
     "github": github,
@@ -18,19 +18,21 @@ ADAPTERS = {
     "letterboxd": letterboxd,
     "steam": steam,
     "querit": querit,
+    "reddit": reddit,
+    "imessage": imessage,
     # metered: real, but they cost money per item and never run unless asked for
     "instagram": instagram,
     "tiktok": tiktok,
+    "x": x,
+    "snapchat": snapchat,
 }
 
 # adapters that exist as a seam and cannot return data yet. they are registered separately
 # so collect_all never pretends to have looked, and so status_table() can still name them.
 SKELETONS = {
     "ghunt": ghunt,
-    "reddit": reddit,
     "venmo": venmo,
     "lastfm": lastfm,
-    "x": x,
 }
 
 # sources that are not platforms and take no handle: caller-supplied material. they are

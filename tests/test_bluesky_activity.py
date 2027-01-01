@@ -96,25 +96,30 @@ class TestBlueskyActivity(unittest.TestCase):
         self.assertTrue(any(s.observed.get("posts_sampled") for s in docket.of("activity")))
 
 
-class TestXSkeleton(unittest.TestCase):
-    def test_x_is_a_named_refusal_not_a_gap(self):
+class TestXIsMeteredNow(unittest.TestCase):
+    """x stopped being a refusal the day a metered route was paid for. it is still off by default."""
+
+    def test_x_is_implemented_and_metered(self):
         from recon.sources import x
 
         row = registry.status_table()["x"]
-        self.assertEqual(row["status"], "unavailable")
-        self.assertFalse(row["implemented"])
-        self.assertIn("like history", row["gives"])
+        self.assertTrue(row["implemented"])
+        self.assertIn("x", registry.metered())
         self.assertTrue(row["why"])
+        self.assertIn("$0.0001", row["why"])
 
-    def test_calling_it_files_the_refusal_instead_of_pretending(self):
+    def test_without_a_token_it_still_files_a_refusal_not_a_guess(self):
+        import os
+        from unittest import mock
+
         from recon.sources import x
 
-        docket = Docket("tyler")
-        x.collect(docket, "tyler")
+        with mock.patch.dict(os.environ, {"APIFY_API_TOKEN": ""}, clear=False):
+            docket = Docket("tyler")
+            x.collect(docket, "tyler")
         self.assertEqual(docket.signals[0].source, "x")
         self.assertEqual(docket.signals[0].confidence, "blocked")
-        with self.assertRaises(Exception):
-            x.lookup("tyler")
+        self.assertIn("APIFY_API_TOKEN", docket.signals[0].note)
 
 
 if __name__ == "__main__":

@@ -135,7 +135,7 @@ class TestMeteredGate(unittest.TestCase):
         self.assertTrue(ig.called)
 
     def test_metered_is_declared_not_discovered(self):
-        self.assertEqual(registry.metered(), ["instagram", "tiktok"])
+        self.assertEqual(registry.metered(), ["instagram", "snapchat", "tiktok", "x"])
 
 
 class TestQuerit(unittest.TestCase):

@@ -28,9 +28,10 @@ caller ──voice──▶ desk (persona + tool loop) ──▶ recon (public s
   nothing enters the docket without a url, because an investigation without evidence is a vibe.
 - `sources/` — one adapter per platform. `capability.py` holds the capability matrix, including
   every source that does not exist, and `registry.py` reports it. see `research/SOURCES.md` for the
-  probe log behind it. fourteen sources: seven reachable, and two of those are metered (`instagram`,
-  `tiktok`) so they never run unless named in `--sources` or `SLEUTH_ALLOW_METERED=1`. six dormant or
-  keyless, one that is the caller. x is a named refusal, not a gap: it is in the matrix precisely so the audit can say so.
+  probe log behind it. sixteen sources: ten reachable, and four of those are metered (`instagram`,
+  `tiktok`, `x`, `snapchat`) so they never run unless named in `--sources` or `SLEUTH_ALLOW_METERED=1`.
+  reddit becomes an eleventh the moment a free script app's id and secret are in the env. five dormant
+  or keyless, one that is the caller. x is a named refusal, not a gap: it is in the matrix precisely so the audit can say so.
 - `vision.py` — one image read, four routes, the free ones first, walked until one answers. `GEMINI_API_KEY`
   (`gemini-2.5-flash`) is checked first, then `VISION_BASE_URL` + `VISION_API_KEY` for any
   openai-compatible free provider (groq, openrouter, cerebras), then `NEBIUS_API_KEY`.
@@ -127,11 +128,13 @@ json under `.state/memory`.
 | google account presence (ghunt) | needs-key | an authenticated google session; the desk never logs in as anyone |
 | spotify listening telemetry | needs key | client-credentials app required |
 | lastfm scrobbles | needs key | api key required |
-| reddit history | blocked | 403 to datacenter ips without oauth |
+| reddit account, comments, submissions | live with a free script app | unauthenticated json is 403, but oauth client_credentials reads public comments for nothing |
 | venmo payment ledger | unavailable | no public api since 2016, feed friends-only since may 2026, client-rendered profile |
-| instagram graph / comments | unavailable | no public read api; needs a paid managed scraper |
+| instagram profile, posts, engagement | live, **metered** | no public read api; `apify/instagram-scraper` at $0.0023 per item, capped and opt-in |
 | tiktok follows | unavailable | the scraper returns videos and the author block, never the following list |
-| x / twitter likes, replies, follows | unavailable | free tier withdrawn; needs an authenticated app per account, and a login is where the legal position gets bad |
+| x profile, posts, replies, last post | live, **metered** | no free read api; `apidojo/tweet-scraper` at $0.0001 per tweet. likes he made are not public on any plan |
+| snapchat public profile and stories | live, **metered** | no account api at all; `tri_angle/snapchat-scraper` at $0.005 per profile, public add page only |
+| imessage last seen | unavailable | there is no last-seen to read: receipts are per-conversation and end-to-end. a `chat.db` the caller owns is parsed instead |
 
 the desk says these out loud mid-call. a receptionist that bluffs about its tools is worse than no
 receptionist at all.

@@ -34,9 +34,11 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "api key required; it would be a third clock for stage 3",
     ),
     "reddit": (
-        "blocked",
-        "post and comment history",
-        "www.reddit.com returns 403 to datacenter ips without oauth; needs a registered app or a proxy",
+        "needs-key",
+        "account block, comments, submissions, last activity",
+        "unauthenticated reddit json returns 403 to datacenter ips, but reddit's own oauth api is free: "
+        "a script app at reddit.com/prefs/apps gives client_credentials reads of public comments. needs "
+        "REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET",
     ),
     "venmo": (
         "unavailable",
@@ -46,10 +48,10 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "there is no honest route to a payment ledger",
     ),
     "instagram": (
-        "unavailable",
-        "follower graph, comment history, story activity",
-        "no public read api for this; logged-out scraping only, which needs a managed provider "
-        "(xpoz, hikerapi, bright data) and a legal position nobody here has taken",
+        "needs-key",
+        "profile, posts, engagement",
+        "no public read api. the only route is the metered apify actor apify/instagram-scraper at "
+        "$0.0023 per item, which needs APIFY_API_TOKEN",
     ),
     "tiktok": (
         "needs-key",
@@ -64,10 +66,25 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "trace, because a hit proves a page exists even when the platform will not open it",
     ),
     "x": (
+        "needs-key",
+        "profile, posts, replies, reposts, last post",
+        "no free read api: v2 free allows writing and almost no reading, basic reads start at $200 a "
+        "month. the route is the metered apify actor apidojo/tweet-scraper at $0.0001 per tweet, which "
+        "needs APIFY_API_TOKEN. likes he made are not public on any plan",
+    ),
+    "snapchat": (
+        "needs-key",
+        "public profile, public stories, spotlight views",
+        "no public api for accounts at all. the route is the metered apify actor "
+        "tri_angle/snapchat-scraper at $0.005 per profile, which needs APIFY_API_TOKEN, and it reads "
+        "the public add page only: the newest public snap, never when he last opened the app",
+    ),
+    "imessage": (
         "unavailable",
-        "like history, replies, follows",
-        "no public read api since the free tier was withdrawn: likes and replies need an authenticated "
-        "app per account, and a login is where the legal position gets bad",
+        "nothing remote",
+        "there is no last-seen to read: read receipts are per-conversation and end-to-end encrypted, "
+        "apple publishes no status endpoint, and no proxy exists. the only route is a chat.db export "
+        "the caller owns, which recon/sources/imessage.py parses for the newest message per handle",
     ),
     "manual": (
         "live",
