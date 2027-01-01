@@ -79,6 +79,15 @@ def main() -> int:
         print(f"resolved    {observed['resolved_people']} person(s) from {observed['identifiers']} "
               f"identifier(s), {observed['edges']} edge(s)")
     print("verdict     " + (dossier.get("verdict") or ""))
+    if dossier.get("pinned"):
+        print(f"pinned      {dossier['pinned'].get('handle')} "
+              f"({dossier.get('excluded_entities', 0)} entity(s) excluded, "
+              f"{len(dossier.get('excluded') or [])} handle(s) ruled out)")
+    elif len(dossier.get("entities") or []) > 1:
+        handles = {e["value"] for e in dossier["entities"] if e["kind"] == "handle"}
+        if len(handles) > 1:
+            print(f"candidates  {len(handles)} handle(s) found; pin one with "
+                  f"POST /api/cases/{dossier['case_id']}/pin")
     print("audit:")
     for entry in dossier["source_audit"]:
         print(f"  {entry['status']:<11} {entry['source']:<22} {entry['detail'][:80]}")

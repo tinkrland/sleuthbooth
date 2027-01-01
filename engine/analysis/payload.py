@@ -90,6 +90,10 @@ def plain_text(dossier: Dossier) -> str:
             + "; ".join(f"{entry.source} ({entry.status})" for entry in unavailable[:6]) + "."
         )
 
+    if dossier.pinned:
+        dropped = f", {dossier.excluded_entities} observation(s) on other handles excluded" if dossier.excluded_entities else ""
+        lines.append(f"the caller pinned this case to the handle {dossier.pinned.get('handle')}{dropped}.")
+
     if dossier.prior_lore:
         lines.append(f"this subject has {len(dossier.prior_lore)} earlier file(s) in the graph.")
 

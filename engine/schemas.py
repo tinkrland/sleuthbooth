@@ -27,6 +27,10 @@ class StartRequest(BaseModel):
     max_depth: int = Field(default=1, ge=0, le=3, description="how many pivots deep to recurse")
     max_nodes: int = Field(default=6, ge=1, le=25, description="hard ceiling on expanded nodes")
     follow_variants: bool = Field(default=True, description="enumerate tyler_, tylerr, nottyler too")
+    pin: str | None = Field(
+        default=None,
+        description="handle the caller has already confirmed as the subject; other handles stay as candidates",
+    )
 
 
 class Entity(BaseModel):
@@ -108,6 +112,9 @@ class Dossier(BaseModel):
     source_audit: list[SourceAuditEntry] = Field(default_factory=list)
     timings_ms: dict[str, int] = Field(default_factory=dict)
     prior_lore: list[dict[str, Any]] = Field(default_factory=list)
+    pinned: dict[str, Any] | None = Field(default=None, description="the handle the caller pinned as the subject")
+    excluded: list[str] = Field(default_factory=list, description="handles ruled out by that pin")
+    excluded_entities: int = Field(default=0, description="entities dropped from identity by the pin")
 
 
 class StartResponse(BaseModel):

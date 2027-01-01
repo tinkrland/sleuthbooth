@@ -52,4 +52,11 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "(xpoz, hikerapi, bright data) and a legal position nobody here has taken",
     ),
     "tiktok": ("unavailable", "engagement, follows", "no public read api for engagement or follows"),
+    "manual": (
+        "live",
+        "caller-supplied screenshots, handles, dates and times",
+        "reachable and never verified: the desk files what the caller reports, attributes it to them, "
+        "and the report labels it caller-supplied. a filed screenshot is not an understood one unless "
+        "a vision model is configured",
+    ),
 }

@@ -29,6 +29,9 @@ we operationalize open-source intelligence for personal risk assessment. callers
 
 - **passive recon & footprinting:** mid-call tool execution queries public endpoints across social graphs, music streaming telemetry, and peer-to-peer payment ledgers to map his digital footprint.
 - **behavioral anomaly detection:** flags deviations from baseline activity, including suspiciously enthusiastic commenting on a girl named sophia, sudden playlist shifts, and cryptic late-night venmo timestamps.
+- **disambiguation, on the record:** one handle is not one person. the desk lists the colliding identities, asks which one is the subject, and pins it, so the report says who was excluded instead of quietly briefing the wrong man.
+- **caller evidence, filed honestly:** a screenshot described or uploaded is fingerprinted, its handles and timestamps extracted, and filed as caller-supplied. never as verified.
+- **session memory:** the second call about the same subject reuses the last collection and states its age out loud, because a cache presented as a live run is just another bluff.
 - **incident response:** translates weak signals into an actionable threat assessment and recommends immediate containment strategies (e.g., enforcing a 4-hour delivery delay, deploying a low-effort "haha" payload, or initiating full roster rotation).
 
 ### target demographic

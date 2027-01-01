@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from recon import identity as identity_layer
 from recon.signals import BLOCKED, PARTIAL, UNAVAILABLE, Docket
 
 CLASSIFICATION = "PUBLIC SOURCE ONLY // NO COVERT COLLECTION // NOT A VERDICT"
@@ -67,6 +68,12 @@ def render(docket: Docket, findings: list[dict] | None = None, case_id: str | No
         add(f"- **{sig.source}**{mark} — " + ", ".join(bits))
         if sig.url:
             add(f"  - {sig.url}")
+    pin = identity_layer.pinned(docket)
+    if pin:
+        excluded = ", ".join(f"`{key}`" for key in pin["excluded"]) or "none"
+        add("")
+        add(f"**subject pinned** to `{pin['key']}` by {pin['pinned_by']}. "
+            f"excluded identities: {excluded}. their behaviour is in the file and is not this person's.")
     add("")
 
     add("## 2. activity read")
@@ -95,6 +102,27 @@ def render(docket: Docket, findings: list[dict] | None = None, case_id: str | No
                 text = (post.get("text") or "").replace("\n", " ")[:140]
                 add(f"  - {post.get('at')} · {text}")
     add("")
+
+    manual = [s for s in docket.of("manual") if s.observed.get("pin_kind") != identity_layer.PIN_KIND]
+    if manual:
+        add("**caller-supplied, not verified by the desk:**")
+        for sig in manual:
+            obs = sig.observed
+            bits = [obs.get("description") or obs.get("what") or "an observation"]
+            if obs.get("handles"):
+                bits.append("handles: " + ", ".join(obs["handles"]))
+            if obs.get("urls"):
+                bits.append("links: " + ", ".join(obs["urls"][:3]))
+            if obs.get("dates"):
+                bits.append("dates: " + ", ".join(obs["dates"][:4]))
+            if obs.get("times"):
+                bits.append("times: " + ", ".join(obs["times"][:4]))
+            attachment = obs.get("attachment") or {}
+            if attachment.get("exists"):
+                bits.append(f"attachment {attachment.get('mime')} sha256:{attachment.get('sha256')}"
+                            + ("" if (attachment.get("read") or {}).get("read") else ", not read"))
+            add(f"- {sig.collected_at} · " + " · ".join(bits))
+        add("")
 
     add("## 3. flagged signals")
     add("")

@@ -12,8 +12,10 @@ import pathlib
 
 from brief.analyse import analyse
 from brief.render import render
+from recon import identity
 from recon.signals import Docket
-from recon.sources import CAPABILITY, collect_all
+from recon.sources import CAPABILITY, collect_all, evidence
+from .memory import Memory
 
 TOOL_SPECS = [
     {
@@ -133,6 +135,49 @@ TOOL_SPECS = [
     {
         "type": "function",
         "function": {
+            "name": "list_candidates",
+            "description": "List every identity the collection can support for this handle, and which fields they disagree on. Use when one handle looks like more than one person.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "pin_subject",
+            "description": "Record which candidate identity the caller says is the subject. Call only after they choose. Excluded identities stay in the file, marked.",
+            "parameters": {
+                "type": "object",
+                "properties": {"key": {"type": "string", "description": "the candidate key exactly as list_candidates returned it, e.g. github:torvalds"}},
+                "required": ["key"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "add_evidence",
+            "description": "File something the caller describes or uploads, extracting handles, urls, dates and times from their words. Goes in as caller-supplied, never verified.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "description": {"type": "string", "description": "what they saw, in their own words, with any handle, url or date they mention"},
+                    "path": {"type": "string", "description": "optional path to an uploaded screenshot"},
+                },
+                "required": ["description"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "recall_prior",
+            "description": "What this caller has asked about before, newest first. Use when they say they called about this before, or ask what the desk already has.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "file_briefing",
             "description": "Write the finished situation report to disk and return its path plus the assessment paragraph. Call once, at the end of the intake.",
             "parameters": {"type": "object", "properties": {}},
@@ -146,28 +191,54 @@ BRIEF_DIR = os.environ.get("SLEUTH_BRIEF_DIR", "briefings")
 class IntakeDesk:
     """one call, one docket, one caller. state lives here and nowhere else."""
 
-    def __init__(self, brief_dir: str = BRIEF_DIR):
+    def __init__(self, brief_dir: str = BRIEF_DIR, memory: Memory | None = None, caller: str = "local"):
         self.docket: Docket | None = None
         self.context: str = ""
         self.flags: list[dict] = []
         self.brief_dir = brief_dir
         self.brief_path: str | None = None
+        self.caller = caller or "local"
+        self.memory = memory if memory is not None else Memory()
+        self.reused: dict | None = None
 
     # ---- tool implementations ------------------------------------------------
     def open_case(self, handle: str, context: str = "") -> dict:
         handle = handle.strip().lstrip("@")
         self.docket = Docket(handle)
         self.context = context
-        return {"case_open": True, "subject": handle, "reachable_sources": _reachable()}
+        self.reused = None
+        prior = [c for c in self.memory.prior_cases(self.caller) if c.get("subject") == handle]
+        self.memory.remember_caller(self.caller, handle, context)
+        return {
+            "case_open": True,
+            "subject": handle,
+            "reachable_sources": _reachable(),
+            "prior_cases_on_this_subject": len(prior),
+            "last_asked": prior[0]["at"] if prior else None,
+        }
 
-    def pull_footprint(self, handle: str | None = None, sources: list[str] | None = None) -> dict:
+    def pull_footprint(self, handle: str | None = None, sources: list[str] | None = None,
+                       fresh: bool = False) -> dict:
         if not self.docket:
             handle = (handle or "").strip().lstrip("@")
             if not handle:
                 return {"error": "no case open and no handle supplied"}
             self.open_case(handle)
         assert self.docket
-        tried = collect_all(self.docket, self.docket.subject, only=sources)
+        subject = self.docket.subject
+
+        reused = None
+        if not fresh:
+            restored = self.memory.restore(subject, self.caller)
+            if restored:
+                cached, meta = restored
+                reused = meta | {"signals_added": self._merge(cached)}
+                self.reused = reused
+
+        tried = []
+        if reused is None:
+            tried = collect_all(self.docket, subject, only=sources)
+            self.memory.save(subject, self.docket, self.caller)
         identities = []
         for sig in self.docket.of("identity"):
             if sig.confidence in ("blocked", "unavailable"):
@@ -182,18 +253,36 @@ class IntakeDesk:
                 }
             )
         blocked = [s.source for s in self.docket.signals if s.confidence in ("blocked", "unavailable")]
-        return {
+        excluded = identity.excluded_sources(self.docket)
+        for entry in identities:
+            entry["excluded"] = entry["source"] in excluded
+        result = {
             "subject": self.docket.subject,
             "sources_run": tried,
             "observations": len(self.docket.usable()),
             "identities": identities,
             "blocked_or_unavailable": sorted(set(blocked)),
             "activity_sources": [s.source for s in self.docket.of("activity")],
+            "disambiguation": identity.summary(self.docket),
         }
+        if reused:
+            result["reused"] = {
+                "age_minutes": reused["age_minutes"],
+                "saved_at": reused["saved_at"],
+                "note": "this is the desk's earlier collection on this subject, not a fresh run. say how old it is.",
+            }
+        return result
 
     def read_activity(self, source: str) -> dict:
         if not self.docket:
             return {"error": "no case open"}
+        if not identity.in_scope(self.docket, source):
+            pin = identity.pinned(self.docket) or {}
+            return {
+                "error": f"{source} was excluded by the caller's pin",
+                "pinned": pin.get("key"),
+                "hint": "the caller said this identity is not the subject, so its behaviour is not theirs",
+            }
         for sig in self.docket.of("activity"):
             if sig.source != source:
                 continue
@@ -272,6 +361,41 @@ class IntakeDesk:
         )
         return {**observed, "ignoring": observed["gap_hours"] >= 3}
 
+    def list_candidates(self) -> dict:
+        if not self.docket:
+            return {"error": "open a case first"}
+        return identity.summary(self.docket)
+
+    def pin_subject(self, key: str) -> dict:
+        if not self.docket:
+            return {"error": "open a case first"}
+        result = identity.apply_pin(self.docket, key)
+        if "error" not in result:
+            self.memory.save(self.docket.subject, self.docket, self.caller)
+        return result
+
+    def add_evidence(self, description: str, path: str = "") -> dict:
+        if not self.docket:
+            return {"error": "open a case first"}
+        sig = evidence.file_evidence(self.docket, description, path or None)
+        self.memory.save(self.docket.subject, self.docket, self.caller)
+        return {
+            "filed": True,
+            "source": sig.source,
+            "confidence": sig.confidence,
+            "handles": sig.observed.get("handles"),
+            "urls": sig.observed.get("urls"),
+            "dates": sig.observed.get("dates"),
+            "times": sig.observed.get("times"),
+            "platforms": sig.observed.get("platforms"),
+            "attachment": sig.observed.get("attachment"),
+            "note": sig.note,
+        }
+
+    def recall_prior(self) -> dict:
+        cases = self.memory.prior_cases(self.caller)
+        return {"caller": self.caller, "count": len(cases), "prior_cases": cases}
+
     def flag_signal(self, headline: str, why: str = "") -> dict:
         self.flags.append({"headline": headline, "why": why, "source": "desk"})
         return {"flagged": headline, "flags": len(self.flags)}
@@ -303,6 +427,19 @@ class IntakeDesk:
             "findings": len(findings),
             "assessment": markdown.split("## 4. assessment")[1].split("## 5.")[0].strip(),
         }
+
+    def _merge(self, cached: Docket) -> int:
+        """fold a snapshot into the live docket without duplicating or overwriting caller work."""
+        have = {(s.source, s.kind, s.collected_at, (s.url or "")) for s in self.docket.signals}
+        added = 0
+        for sig in cached.signals:
+            key = (sig.source, sig.kind, sig.collected_at, (sig.url or ""))
+            if key in have:
+                continue
+            self.docket.add(sig)
+            have.add(key)
+            added += 1
+        return added
 
     # ---- dispatch -----------------------------------------------------------
     def dispatch(self, name: str, args: dict) -> dict:

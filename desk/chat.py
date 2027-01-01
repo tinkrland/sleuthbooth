@@ -10,6 +10,7 @@ import argparse
 import sys
 
 from .agent import Desk
+from .tools import IntakeDesk
 
 BANNER = """thesleuthbooth
 hello, you've reached thesleuthbooth. how can we help you?
@@ -22,9 +23,11 @@ def main() -> int:
     parser.add_argument("--once", help="single caller turn, print the desk reply, exit")
     parser.add_argument("--model", help="override the live model")
     parser.add_argument("--quiet", action="store_true", help="hide tool traces")
+    parser.add_argument("--caller", default="local",
+                        help="caller id for session memory; the same caller and subject reuses the last collection")
     args = parser.parse_args()
 
-    desk = Desk(model=args.model)
+    desk = Desk(desk=IntakeDesk(caller=args.caller), model=args.model)
 
     if args.once:
         reply = desk.say(args.once)

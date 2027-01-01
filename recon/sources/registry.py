@@ -7,7 +7,7 @@ tools is worse than no receptionist at all.
 
 from __future__ import annotations
 
-from . import bluesky, github, ghunt, instagram, lastfm, letterboxd, reddit, steam, tiktok, venmo
+from . import bluesky, evidence, github, ghunt, instagram, lastfm, letterboxd, reddit, steam, tiktok, venmo
 
 ADAPTERS = {
     "github": github,
@@ -27,6 +27,10 @@ SKELETONS = {
     "tiktok": tiktok,
 }
 
+# sources that are not platforms and take no handle: caller-supplied material. they are
+# implemented, they are reachable, and they are never verified.
+SUPPLEMENTAL = {"manual": evidence}
+
 from .capability import CAPABILITY  # noqa: F401  re-exported: this module owns the registry view
 
 
@@ -43,7 +47,8 @@ def status_table() -> dict[str, dict]:
             "status": status,
             "gives": gives,
             "why": why,
-            "implemented": name in ADAPTERS or bool(getattr(SKELETONS.get(name), "IMPLEMENTED", False)),
+            "implemented": (name in ADAPTERS or name in SUPPLEMENTAL
+                            or bool(getattr(SKELETONS.get(name), "IMPLEMENTED", False))),
             "reachable": status == "live",
         }
     for name in SKELETONS:

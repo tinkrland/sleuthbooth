@@ -8,7 +8,7 @@ import datetime as dt
 
 from ..persistence.graph import graph
 from ..store import store
-from . import baseline, threat_score
+from . import baseline, disambiguate, threat_score
 
 VERDICT_PREFIX = {
     "high": "ASSESSMENT: elevated roster risk.",
@@ -25,6 +25,10 @@ def synthesize(case_id: str) -> dict | None:
 
     new_signals = baseline.evaluate(dossier)
     dossier.signals.extend(new_signals)
+
+    # a pin narrows identity, never evidence: entities on other handles leave the identity graph,
+    # the signals they produced stay, and the score is unaffected by construction
+    dossier.excluded_entities = disambiguate.narrow(dossier)
 
     score = threat_score.compute(dossier)
     dossier.score = score

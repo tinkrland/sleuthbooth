@@ -94,6 +94,8 @@ def start_case(request: StartRequest) -> StartResponse:
         progress=Progress(total=len(queue.WORKERS), done=0,
                           workers={name: "queued" for name in queue.WORKERS}),
         timings_ms={"tier1": surface.latency_ms or 0},
+        pinned=({"key": request.pin.strip().lower(), "handle": request.pin.strip(), "pinned_by": "caller"}
+                if request.pin else None),
     )
     store().save(dossier, ttl_s=ttl)
 
@@ -161,6 +163,38 @@ def case_briefing(case_id: str):
     if dossier is None:
         raise HTTPException(status_code=404, detail="case not found or expired")
     return PlainTextResponse(plain_text(dossier))
+
+
+@app.get("/api/cases/{case_id}/candidates")
+def case_candidates(case_id: str) -> dict:
+    """every distinct handle the case found. variants are candidates, never matches."""
+    from .analysis import disambiguate
+
+    dossier = store().load(case_id)
+    if dossier is None:
+        raise HTTPException(status_code=404, detail="case not found or expired")
+    return {"case_id": case_id, **disambiguate.summary(dossier)}
+
+
+@app.post("/api/cases/{case_id}/pin")
+def pin_case(case_id: str, body: dict) -> dict:
+    """the caller says which handle is the subject. the server does not guess."""
+    from .analysis import disambiguate
+    from .analysis.synthesize import synthesize
+
+    dossier = store().load(case_id)
+    if dossier is None:
+        raise HTTPException(status_code=404, detail="case not found or expired")
+    key = str((body or {}).get("key") or "").strip()
+    if not key:
+        raise HTTPException(status_code=422, detail="key is required")
+    result = disambiguate.apply_pin(dossier, key)
+    if "error" in result:
+        raise HTTPException(status_code=422, detail=result)
+    store().save(dossier)
+    if dossier.status in ("complete", "partial"):
+        synthesize(case_id)
+    return {"case_id": case_id, **result}
 
 
 @app.get("/api/cases/{case_id}/ttl")

@@ -9,11 +9,19 @@ the desk is now a client. this is the thing it calls.
 everything else in this file is an implementation detail of these four endpoints.
 
 ```http
-POST /api/cases/start        -> tier 1 in the budget, workers dispatched
-GET  /api/cases/{id}/intel    -> progress or the finished dossier
-GET  /api/cases/{id}/briefing -> plain text, ready for a voice synthesizer
-DELETE /api/cases/{id}        -> purge early, because 24h is a ceiling not a promise
+POST /api/cases/start          -> tier 1 in the budget, workers dispatched
+GET  /api/cases/{id}/intel      -> progress or the finished dossier
+GET  /api/cases/{id}/briefing   -> plain text, ready for a voice synthesizer
+GET  /api/cases/{id}/candidates -> every handle the case found, seed first
+POST /api/cases/{id}/pin        -> {"key": "tyler"} the caller says which one is the subject
+DELETE /api/cases/{id}          -> purge early, because 24h is a ceiling not a promise
 ```
+
+a pin is optional, and the case is honest without one: `candidates` reports `required: true` when
+stage 1 found more than one handle, and the dossier carries `pinned`, `excluded` and
+`excluded_entities` either way. pinning narrows the identity graph and never touches the signals or
+the score, because excluding a handle says who the subject is not. `POST /api/cases/start` also
+accepts `"pin": "tyler"` for a client that already knows.
 
 ```bash
 curl -s localhost:8080/api/cases/start \
@@ -213,6 +221,8 @@ the same `mode` block, so a report can never claim redis when it ran on memory.
 ## what is not built, on purpose
 
 1. **no telephony.** explicitly out of scope for this pass. the engine has no audio code path.
+   this is now the only layer missing from the product as a whole: disambiguation, caller evidence
+   and session memory all landed 2027-01-01 and are documented in `spec.md`.
 2. **no playwright browser backend.** `social_diff` is public-api only. the stealth-browser
    path for instagram and venmo would need a proxy pool and a login, and a login is where the
    legal position gets bad.
