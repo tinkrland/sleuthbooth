@@ -100,9 +100,10 @@ python3 -m desk.webhook                       # http tool endpoint for vapi / el
 the engine (the actual backend) is a headless osint service: fastapi gateway, a staged
 pipeline (pivot, then email recon and the collectors, then synthesis), deterministic scoring,
 24h dossier ttl. `uvicorn engine.api:app --port 8080` then
-`python3 -m engine.demo torvalds --depth surface`. contracts and measured latency:
-[spec-backend.md](spec-backend.md).
+`python3 -m engine.demo torvalds --depth surface`. measured latency and the stage contracts are in
+the module docstrings under `engine/`.
 
-architecture and the honest capability matrix: [spec.md](spec.md). what each source actually
-returns, probed: [research/SOURCES.md](research/SOURCES.md). what to put a phone number on:
-[research/VOICE_STACK.md](research/VOICE_STACK.md).
+the honest capability matrix is code, not prose: `recon/sources/capability.py`, served at
+`/api/capabilities`. what each source actually returns, probed: [research/SOURCES.md](research/SOURCES.md).
+what to put a phone number on: [research/VOICE_STACK.md](research/VOICE_STACK.md). the scoring
+vocabulary and its weights: [culture/domain-ontology.md](culture/domain-ontology.md).

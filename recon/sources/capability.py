@@ -74,10 +74,12 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
     ),
     "snapchat": (
         "needs-key",
-        "public profile, public stories, spotlight views",
+        "public profile, public stories, snap-count delta between checks",
         "no public api for accounts at all. the route is the metered apify actor "
         "tri_angle/snapchat-scraper at $0.005 per profile, which needs APIFY_API_TOKEN, and it reads "
-        "the public add page only: the newest public snap, never when he last opened the app",
+        "the public add page only. the reading that matters is a difference: story snap count, "
+        "spotlight count and views are stored per handle (recon/counters.py) and the second check says "
+        "whether they moved while he was supposedly quiet. the snap score beside his name is friend-only",
     ),
     "imessage": (
         "unavailable",

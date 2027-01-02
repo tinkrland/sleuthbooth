@@ -97,6 +97,18 @@ class TestX(unittest.TestCase):
 
 
 class TestSnapchat(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+
+        self.counters = tempfile.mktemp(suffix=".json")
+        self.env = mock.patch.dict(os.environ, {"SLEUTH_COUNTERS_FILE": self.counters}, clear=False)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        if os.path.exists(self.counters):
+            os.unlink(self.counters)
+
     def test_public_profile_and_spotlight_timestamps(self):
         with mock.patch.object(_apify, "run", return_value=([SNAP_ITEM], "actor, 1 item(s)")):
             docket = Docket("fcbarcelona")

@@ -28,7 +28,7 @@ every row below was actually called from the sandbox, not assumed. unauthenticat
   default. the profile page is client-rendered. the only honest path is the caller describing what
   they saw, which the desk files as caller-supplied.
 - "cross-platform reconnaissance" → **real for 4 sources**, and the main risk is not coverage, it is
-  handle collision. see `spec.md`.
+  handle collision. see `recon/identity.py` and `recon/sources/capability.py`.
 
 ## legal note
 

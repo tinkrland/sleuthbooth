@@ -1,6 +1,0 @@
-.cache/
-briefings/
-__pycache__/
-*.pyc
-.env
-.state/

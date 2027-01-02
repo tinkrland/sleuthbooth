@@ -7,6 +7,12 @@ location, snapcode, and any public stories or spotlights with their snap timesta
 `tri_angle/snapchat-scraper` at $0.005 per profile reads exactly that. the honest limit: friends,
 snaps sent to people, and anything ephemeral are not public and never will be from outside, and the
 "last activity" this adapter reports is the newest public snap, not when he last opened the app.
+
+the useful reading is not a timestamp at all, it is a difference: his public snap count went up while
+the caller says he has been offline and not replying. one reading cannot show that, so every reading
+is stored (recon/counters.py) and the second one is compared to the first. the counters that are
+public are story snaps, story count, spotlight count, total spotlight views and subscribers. the snap
+score next to his name is friend-only and never appears here, which is why this is `partial`.
 """
 
 from __future__ import annotations
@@ -14,6 +20,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 
+from .. import counters as counter_memory
 from ..signals import CONFIRMED, PARTIAL, Docket, Signal, hours_of
 from . import _apify
 
@@ -56,7 +63,25 @@ def _stamp(raw) -> dt.datetime | None:
         return None
 
 
-def collect(docket: Docket, handle: str) -> None:
+def counters_for(item: dict) -> dict:
+    """the numbers that are public and that can move. a reading is only a delta once there are two."""
+    stories = item.get("stories") or []
+    spotlights = item.get("spotlights") or []
+    return {
+        "story_snaps": sum(len(story.get("snaps") or []) for story in stories),
+        "stories": len(stories),
+        "spotlights": len(spotlights),
+        "spotlight_views": sum(int(spot.get("views") or 0) for spot in spotlights),
+        "subscribers": int(item.get("subscribers") or 0),
+    }
+
+
+def collect(docket: Docket, handle: str, quiet_since: str | None = None) -> None:
+    """collect the public profile, then compare its counters to the last reading.
+
+    `quiet_since` is the caller's claim about when the subject last replied. with it, a counter that
+    moved is the finding; without it, the delta still lands and the desk can ask.
+    """
     handle = handle.strip("@")
     url = profile_url(handle)
     try:
@@ -118,3 +143,8 @@ def collect(docket: Docket, handle: str) -> None:
         **hours_of(stamps),
     }, url, CONFIRMED if stamps else PARTIAL,
         _apify.spend(ACTOR, len(items)) + "; last public snap, not last time he opened the app"))
+
+    reading = counter_memory.remember(NAME, handle, counters_for(item), quiet_since=quiet_since)
+    docket.add(Signal(NAME, docket.subject, "counter_delta", reading, url, PARTIAL,
+                      counter_memory.describe(reading)
+                      + ". public counters only: the snap score beside his name is friend-only"))

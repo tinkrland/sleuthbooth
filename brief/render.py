@@ -111,6 +111,24 @@ def render(docket: Docket, findings: list[dict] | None = None, case_id: str | No
                 add(f"  - {post.get('at')} · {text}")
     add("")
 
+    deltas = [s for s in docket.of("counter_delta") if s.confidence not in (BLOCKED, UNAVAILABLE)]
+    if deltas:
+        add("**counters, compared to the previous reading:**")
+        for sig in deltas:
+            obs = sig.observed
+            moved = ", ".join(f"{name} {obs['deltas'][name]:+g}" for name in obs.get("moved") or [])
+            since = obs.get("previous_checked_at") or "no earlier reading"
+            add(f"- **{sig.source}** {moved or 'nothing moved'} since {since} "
+                f"(checked {obs.get('checked_at')})")
+            if not obs.get("comparable"):
+                add("  - first reading for this handle: a baseline, not a change")
+            elif obs.get("quiet_since"):
+                state = ("moved while the caller says he has not replied" if obs.get("moved_while_quiet")
+                         else "did not move while the caller says he has not replied")
+                add(f"  - caller's claim, no reply since {obs['quiet_since']}: {state}")
+            add(f"  - {sig.note}")
+        add("")
+
     manual = [s for s in docket.of("manual") if s.observed.get("pin_kind") != identity_layer.PIN_KIND]
     if manual:
         add("**caller-supplied, not verified by the desk:**")
