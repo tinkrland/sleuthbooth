@@ -18,7 +18,9 @@ dump, with the date, and whether the removal was confirmed or only possible.
 
 from __future__ import annotations
 
+import html as htmlmod
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,6 +37,17 @@ WHY = ("public dumps only: the internet archive's capture index and the pullpush
        "a dump holds what was crawled, so a post deleted before any crawl is not recoverable here")
 TOMBSTONES = ("[deleted]", "[removed]")
 MAX_ITEMS = 25
+MAX_POSTS = 12
+# every era of twitter wrapped a post in different markup, and a capture is only worth fetching if
+# one of these still matches it
+POST_PATTERNS = (
+    r'<span class="entry-content"[^>]*>(.*?)</span>',           # 2009-2011 classic
+    r'<p class="[^"]*tweet-text[^"]*"[^>]*>(.*?)</p>',          # 2012-2018
+    r'<div class="[^"]*js-tweet-text-container[^"]*"[^>]*>(.*?)</div>',
+    r'<div[^>]+data-testid="tweetText"[^>]*>(.*?)</div>',       # 2019+ when server rendered
+)
+DATE = re.compile(r'(?:\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}'
+                  r'|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2} [AP]M,? \d{1,2} [A-Z][a-z]{2} \d{4})')
 
 
 def status() -> tuple[str, str]:
@@ -72,6 +85,49 @@ def captures(host: str, handle: str, limit: int = 40) -> dict:
         "oldest_capture_url": (f"https://web.archive.org/web/{stamps[0]}/https://{host}/{handle}"
                                if stamps else None),
     }
+
+
+def _text(fragment: str) -> str:
+    """tags and entities out, whitespace collapsed: what a reader would have seen."""
+    stripped = re.sub(r"<[^>]+>", " ", fragment)
+    return " ".join(htmlmod.unescape(stripped).split())
+
+
+def snapshot_posts(timestamp: str, original: str, limit: int = MAX_POSTS) -> dict:
+    """read the posts out of one archived capture.
+
+    this is the difference between "the profile was captured 40 times" and "here is what he wrote
+    in 2010". older twitter captures are server-rendered, so the text is in the html; a modern
+    x.com capture is a javascript shell that renders nothing without its api, so it is reported as
+    unreadable rather than as an empty profile.
+    """
+    url = f"https://web.archive.org/web/{timestamp}/{original}"
+    req = urllib.request.Request(url, headers={"User-Agent": net.BROWSER_UA})
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        raw = resp.read(4_000_000).decode("utf-8", "replace")
+    if "Temporarily Offline" in raw[:2000]:
+        return {"capture": timestamp, "posts": [], "refusal": "the archive is temporarily offline"}
+    found: list[str] = []
+    for pattern in POST_PATTERNS:
+        for fragment in re.findall(pattern, raw, re.S):
+            text = _text(fragment)
+            if text and text not in found:
+                found.append(text)
+        if found:  # one era's markup wins; a page does not mix them
+            break
+    if not found:
+        og = re.search(r'<meta[^>]+property="og:description"[^>]+content="([^"]*)"', raw)
+        candidate = _text(og.group(1)) if og else ""
+        if candidate and not candidate.startswith("http") and len(candidate) > 20:
+            found = [candidate]
+    dates = DATE.findall(_text(raw))
+    posts = []
+    for index, text in enumerate(found[:limit]):
+        at = dates[index] if len(dates) == len(found[:limit]) else None
+        posts.append({"text": text[:280], "at": at})
+    return {"capture": timestamp, "posts": posts, "url": url,
+            "refusal": None if posts else "no readable posts in the capture (javascript shell or "
+                                          "a page with no posts)"}
 
 
 def dumped(handle: str, size: int = MAX_ITEMS, kind: str = "comment") -> dict:
@@ -117,7 +173,22 @@ def collect(docket: Docket, handle: str, quiet_since: str | None = None) -> None
         docket.blocked(NAME, f"nothing archived under this handle; {WHY}", url)
         return
 
+    # the oldest and newest capture of each host, read for actual text: that is where a deleted
+    # tweet comes back from, because the capture was taken while it still existed
+    recovered = []
+    for seen in captures_seen:
+        for stamp in (seen.get("first"), seen.get("last")):
+            if not stamp:
+                continue
+            try:
+                read = snapshot_posts(stamp, f"https://{seen['host']}/{handle}")
+            except Exception:  # noqa: BLE001 - the archive times out under load, not a case failure
+                continue
+            if read.get("posts"):
+                recovered.append(read)
     observed = {"captures": captures_seen}
+    if recovered:
+        observed["recovered_posts"] = recovered
     if reddit_dump:
         observed["reddit_dump"] = reddit_dump
         # the dump carries bodies reddit no longer serves, so anything it kept is evidence of what

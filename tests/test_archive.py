@@ -64,7 +64,9 @@ class TestDumps(unittest.TestCase):
 class TestCollect(unittest.TestCase):
     def test_captures_and_dump_become_one_history_signal(self):
         docket = Docket("natgeo")
-        with mock.patch.object(archive, "_get", fake_get):
+        empty = {"capture": "x", "posts": [], "url": "u", "refusal": "nothing readable"}
+        with mock.patch.object(archive, "_get", fake_get), \
+             mock.patch.object(archive, "snapshot_posts", return_value=empty):
             archive.collect(docket, "natgeo")
         signals = docket.of("history")
         self.assertEqual(len(signals), 1)
@@ -75,7 +77,71 @@ class TestCollect(unittest.TestCase):
 
     def test_nothing_anywhere_is_blocked_with_the_reason(self):
         docket = Docket("ghost")
-        with mock.patch.object(archive, "_get", return_value=[]):
+        with mock.patch.object(archive, "_get", return_value=[]), \
+             mock.patch.object(archive, "snapshot_posts", side_effect=AssertionError("no network")):
             archive.collect(docket, "ghost")
         self.assertFalse(docket.usable())
         self.assertIn("nothing archived", docket.signals[0].note)
+
+
+CLASSIC = """<html><head><title>Twitter / natgeo</title></head><body>
+<div class="hentry status"><span class="entry-content">me acabo de hacer una cuenta en twitter!</span>
+<span class="entry-date">Jan 4, 2009</span></div>
+<div class="hentry status"><span class="entry-content">waw, hace un a&#241;o que no posteo</span>
+<span class="entry-date">Jan 5, 2009</span></div>
+</body></html>"""
+
+SHELL = """<html><head><title>x.com</title>
+<meta property="og:description" content="https://t.co/ZdBx5WABYx"/></head>
+<body><div id="react-root"></div><script>window.__DATA__={}</script></body></html>"""
+
+
+class TestSnapshotText(unittest.TestCase):
+    """a capture is only useful if the words can be got back out of it."""
+
+    def _fetch(self, body):
+        class Resp:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def read(self, _n=None):
+                return self.payload.encode()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        return lambda req, timeout=45: Resp(body)
+
+    def test_classic_markup_gives_the_posts_back_in_order(self):
+        with mock.patch.object(archive.urllib.request, "urlopen", self._fetch(CLASSIC)):
+            out = archive.snapshot_posts("20090104110708", "http://twitter.com/natgeo")
+        self.assertIsNone(out["refusal"])
+        self.assertEqual(len(out["posts"]), 2)
+        self.assertIn("me acabo de hacer una cuenta", out["posts"][0]["text"])
+        self.assertIn("hace un año", out["posts"][1]["text"])  # the entity is decoded, not raw
+
+    def test_a_javascript_shell_is_a_refusal_not_an_empty_profile(self):
+        with mock.patch.object(archive.urllib.request, "urlopen", self._fetch(SHELL)):
+            out = archive.snapshot_posts("20261207072035", "https://x.com/elonmusk")
+        self.assertEqual(out["posts"], [])
+        self.assertIn("javascript shell", out["refusal"])
+
+    def test_an_offline_archive_says_offline(self):
+        body = "<html><title>Internet Archive: Temporarily Offline</title></html>"
+        with mock.patch.object(archive.urllib.request, "urlopen", self._fetch(body)):
+            out = archive.snapshot_posts("20240101000000", "https://x.com/anyone")
+        self.assertIn("offline", out["refusal"])
+
+    def test_recovered_posts_ride_along_with_the_captures(self):
+        docket = Docket("natgeo")
+        with mock.patch.object(archive, "_get", fake_get), \
+             mock.patch.object(archive, "snapshot_posts",
+                               return_value={"capture": "2009", "posts": [{"text": "old", "at": None}],
+                                             "url": "u", "refusal": None}):
+            archive.collect(docket, "natgeo")
+        observed = docket.of("history")[0].observed
+        self.assertTrue(observed["recovered_posts"])
+        self.assertEqual(observed["recovered_posts"][0]["posts"][0]["text"], "old")
