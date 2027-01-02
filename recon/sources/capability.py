@@ -28,6 +28,14 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "public playlists, listening telemetry",
         "client-credentials app required; user profile endpoint is inconsistent without user auth",
     ),
+    "archive": (
+        "live",
+        "deleted or archived posts recovered from public dumps",
+        "keyless: the internet archive's cdx capture index and the pullpush reddit archive. a dump "
+        "only holds what was crawled before deletion, so a post removed before any capture is not "
+        "recoverable, and an archived item counts as deleted only once reddit oauth can be asked "
+        "whether its id still resolves",
+    ),
     "twitch": (
         "live",
         "channel profile, live state, category, tags",
