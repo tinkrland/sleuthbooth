@@ -28,6 +28,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from recon import counters
+
 from .. import config
 from ..schemas import Entity, Signal, SourceAuditEntry
 
@@ -245,6 +247,26 @@ def playlist_items(token: str | None, playlist_id: str) -> dict:
 
 
 # ---------------------------------------------------------------- collect ---
+def _follower_snapshot(params: dict, account: dict) -> Signal | None:
+    """two checks are what turn a follower count into a fact about movement.
+
+    `/users/{id}` is readable with the desk's own client-credentials token and carries
+    followers.total and playlists.total, so the same counters store that watches snapchat's public
+    numbers watches these. the first check is a baseline and says so; a caller's claim about when
+    the subject went quiet is tested against the movement, not against the number itself.
+    """
+    numbers = {name: account.get(name) for name in ("followers", "public_playlists")}
+    numbers = {name: value for name, value in numbers.items() if isinstance(value, int)}
+    if not numbers or not account.get("id"):
+        return None
+    reading = counters.remember("spotify", str(account["id"]), numbers,
+                                quiet_since=params.get("quiet_since"))
+    return Signal(worker="spotify", kind="follower_snapshot", observed=reading,
+                  url=account.get("url"),
+                  confidence="confirmed" if reading["comparable"] else "partial",
+                  note=counters.describe(reading))
+
+
 def collect(case_id: str, params: dict, dossier) -> dict:
     seed = params["seed"]
     caller_ids = [p for p in (params.get("playlist_ids") or []) if p]
@@ -263,6 +285,10 @@ def collect(case_id: str, params: dict, dossier) -> dict:
                            url=account.get("url") or f"https://open.spotify.com/user/{user_id}",
                            confidence="confirmed" if account.get("display_name") else "partial",
                            discovered_via="seed"))
+
+    snapshot = _follower_snapshot(params, account)
+    if snapshot:
+        signals.append(snapshot)
 
     if not token:
         audit.append(SourceAuditEntry(

@@ -33,7 +33,9 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "recent spotify streams with utc end times, top artists",
         "public stats.fm profile only, and keyless: someone who never linked their listening "
         "account there has no profile, which is absence of opt-in and not evidence. this is the "
-        "third clock stage 3 wanted, without spotify keys",
+        "third clock stage 3 wanted, without spotify keys. it exposes no follower counts "
+        "(followers/following endpoints 404, no follower field on the profile), so a follower jump "
+        "still needs spotify's own api",
     ),
     "lastfm": (
         "needs-key",
