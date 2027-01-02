@@ -37,6 +37,7 @@ identity returns `null`, band `insufficient`, rather than a flattering zero.
 | `account_freshness` | 8 | tier-1 surface | primary account younger than 120 days |
 | `synchronised_activity_window` | 12 | `cross_source_window` | at least 2 windows where two independent sources were both active for the same subject inside 6h. letterboxd pubDate carries a per-user timezone offset, so the window is 6h and the signal is `partial` |
 | `saved_track_burst` | 8 | `saved_track_burst` | 6+ tracks saved inside 60 minutes. a bulk import looks identical, so this is a window to read, not a finding |
+| `manosphere_consumption` | 14 | reddit history, follows, public text, twitch channel | public attachment to manosphere-adjacent spaces, matched through `recon/watchlist.py`: a subreddit he posts in, a watched account he follows, jargon he writes, or the category and tags on his own channel. nobody's watch history is public, so this reads what he said and joined, never what he viewed |
 | `multi_platform_presence` | 5 | `username_presence` | 8+ public profiles under one handle |
 
 ## bands

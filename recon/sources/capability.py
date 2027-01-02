@@ -28,6 +28,20 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "public playlists, listening telemetry",
         "client-credentials app required; user profile endpoint is inconsistent without user auth",
     ),
+    "twitch": (
+        "live",
+        "channel profile, live state, category, tags",
+        "keyless through the public web graphql endpoint, no token. what it cannot give is a viewer: "
+        "twitch publishes no watch history, no follow list for anyone but the token holder, and no "
+        "viewer list, so 'he was watching X' has no route here and only his own channel is a statement",
+    ),
+    "discord": (
+        "unavailable",
+        "nothing public",
+        "no public api for a person's servers or presence: a bot must be installed in the guild, user "
+        "oauth needs his consent, and server-discovery listings say nothing about a member. an email "
+        "cannot be resolved to a discord account either, since holehe's 23 sites do not include it",
+    ),
     "statsfm": (
         "live",
         "recent spotify streams with utc end times, top artists",

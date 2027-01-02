@@ -27,6 +27,7 @@ WEIGHTS = {
     "multi_platform_presence": 5,
     "synchronised_activity_window": 12,
     "saved_track_burst": 8,
+    "manosphere_consumption": 14,
 }
 
 BANDS = ((0, 24, "clear"), (25, 54, "elevated"), (55, 100, "high"))
@@ -101,6 +102,66 @@ def _asymmetry(observed: dict) -> tuple[str, list[str]]:
     return label, [f"unanswered since {mine.isoformat(timespec='minutes')}",
                    f"public activity at {theirs.isoformat(timespec='minutes')}",
                    f"gap {gap_hours:.1f}h"]
+
+
+def _consumption(dossier: Dossier) -> tuple[str, list[str]]:
+    """public attachment to the manosphere, which is the only version of this claim that is checkable.
+
+    nobody's watch history is public: twitch publishes channels and never viewers, discord publishes
+    nothing about a member, and spotify's friend feed answers the caller's own token. so this reads
+    what he has said and joined in public, through the watchlist, and says which surface each hit
+    came from. one hit is enough to say so; the indicator never guesses at intent.
+    """
+    from recon import watchlist
+
+    subs: list[str] = []
+    handles: list[str] = []
+    logins: list[str] = []
+    texts: list[str] = []
+    for signal in dossier.signals:
+        observed = signal.observed or {}
+        for key in ("recent_comments", "recent_posts"):
+            for item in observed.get(key) or []:
+                if item.get("subreddit"):
+                    subs.append(item["subreddit"])
+                texts.append(item.get("text") or item.get("title") or item.get("body"))
+        for key in ("follows", "following", "followed", "new_follows", "removed"):
+            for item in observed.get(key) or []:
+                if isinstance(item, dict):
+                    handles.append(item.get("handle") or item.get("did"))
+                else:
+                    handles.append(item)
+        for item in observed.get("recent") or []:
+            if isinstance(item, dict):
+                texts.extend([item.get("text"), item.get("caption"), item.get("title")])
+        texts.extend([observed.get("description"), observed.get("game"), observed.get("title"),
+                      " ".join(t for t in (observed.get("tags") or []) if isinstance(t, str))])
+        for key in ("login", "handle"):
+            if observed.get(key):
+                logins.append(observed[key])
+        if observed.get("watchlist"):
+            hits = observed["watchlist"]
+            for surface, values in hits.items():
+                if surface == "subreddits":
+                    subs.extend(values)
+                elif surface == "handles":
+                    handles.extend(values)
+                elif surface == "twitch":
+                    logins.extend(values)
+
+    hits = watchlist.scan(subreddits=subs, handles=handles, logins=logins, texts=texts)
+    if not hits:
+        return "public attachment to manosphere-adjacent spaces", []
+    evidence: list[str] = []
+    if hits.get("subreddits"):
+        evidence.append("posts in " + ", ".join(f"r/{name}" for name in hits["subreddits"][:4]))
+    if hits.get("handles"):
+        evidence.append("follows " + ", ".join(f"@{name}" for name in hits["handles"][:4]))
+    if hits.get("twitch"):
+        evidence.append("channel is on the watchlist: " + ", ".join(hits["twitch"][:3]))
+    if hits.get("phrases"):
+        evidence.append("public text uses " + ", ".join(f"'{word}'" for word in hits["phrases"][:4]))
+    return "public attachment to manosphere-adjacent spaces", evidence
 
 
 def compute(dossier: Dossier) -> Score:
@@ -225,6 +286,8 @@ def compute(dossier: Dossier) -> Score:
             add("late_night_activity",
                 f"{round(float(share) * 100)}% of sampled activity falls between 01:00 and 04:00",
                 [signal.url or f"{signal.worker}:{signal.kind}"])
+
+    add("manosphere_consumption", *_consumption(dossier))
 
     if dating_via_email and dating_via_handle:
         add("stealth_dating_app_presence",

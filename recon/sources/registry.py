@@ -10,8 +10,9 @@ from __future__ import annotations
 import inspect
 import os
 
-from . import (bluesky, evidence, github, ghunt, imessage, instagram, lastfm, letterboxd, querit,
-               reddit, snapchat, statsfm, steam, tiktok, venmo, x)
+from . import (bluesky, discord, evidence, github, ghunt, imessage, instagram, lastfm, letterboxd,
+               querit,
+               reddit, snapchat, statsfm, steam, tiktok, twitch, venmo, x)
 
 ADAPTERS = {
     "github": github,
@@ -20,6 +21,7 @@ ADAPTERS = {
     "steam": steam,
     "querit": querit,
     "statsfm": statsfm,
+    "twitch": twitch,
     "reddit": reddit,
     "imessage": imessage,
     # metered: real, but they cost money per item and never run unless asked for
@@ -35,6 +37,7 @@ ADAPTERS = {
 SKELETONS = {
     "ghunt": ghunt,
     "venmo": venmo,
+    "discord": discord,
 }
 
 # sources that are not platforms and take no handle: caller-supplied material. they are
