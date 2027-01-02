@@ -13,9 +13,14 @@ else, because a description is not evidence and cannot be matched against a lexi
 
 from __future__ import annotations
 
+import glob
+import json
 import mimetypes
+import os
 import re
 import shutil
+import subprocess
+import tempfile
 import urllib.request
 
 from . import vision
@@ -32,6 +37,11 @@ _PREAMBLE = re.compile(
     r"transcription|text(?: in the image)?)\b[^:\n]{0,80}:\s*", re.I)
 MAX_BYTES = 6 * 1024 * 1024
 MAX_CHARS = 400
+# a reel is a whole video for the sake of one caption, so the download is capped separately and the
+# frames are sampled rather than read one by one
+VIDEO_MAX_BYTES = 40 * 1024 * 1024
+DEFAULT_FRAMES = 4
+DEFAULT_VIDEO_SECONDS = 60
 
 
 def tesseract() -> str | None:
@@ -48,21 +58,23 @@ def available() -> dict:
     return {"route": None, "why": vision.NO_KEY["why"]}
 
 
-def _fetch(url: str, timeout: int = 25) -> tuple[bytes, str] | None:
+def _fetch(url: str, timeout: int = 25, limit: int = MAX_BYTES,
+           kind: str = "image/") -> tuple[bytes, str] | None:
     if not url or not str(url).startswith("http"):
         return None
     try:
         req = urllib.request.Request(str(url), headers={"User-Agent": BROWSER_UA})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             mime = (resp.headers.get("Content-Type") or "").split(";")[0].strip()
-            raw = resp.read(MAX_BYTES + 1)[:MAX_BYTES]
+            raw = resp.read(limit + 1)[:limit]
     except Exception:
         return None
     if not raw:
         return None
-    if not mime or not mime.startswith("image/"):
+    if not mime or not mime.startswith(kind):
         guess = mimetypes.guess_type(str(url))[0]
-        mime = guess if guess and guess.startswith("image/") else "image/jpeg"
+        mime = guess if guess and guess.startswith(kind) else ("image/jpeg" if kind == "image/"
+                                                              else "video/mp4")
     return raw, mime
 
 
@@ -131,6 +143,81 @@ def from_url(url: str, timeout: int = 60) -> dict:
     return transcribe(raw, mime, timeout=timeout)
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(0, int(os.environ.get(name) or default))
+    except (TypeError, ValueError):
+        return default
+
+
+def _duration(path: str) -> float:
+    """how long the reel is, so the sampled frames are spread across the whole thing."""
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                              "-of", "json", path], capture_output=True, timeout=30, check=False)
+        return float(json.loads(out.stdout.decode() or "{}").get("format", {}).get("duration") or 0)
+    except Exception:  # noqa: BLE001 - an unknown length just means sample the default span
+        return 0.0
+
+
+def video_frames(raw: bytes, frames: int | None = None, max_seconds: int | None = None) -> dict:
+    """sample a reel's frames and read the text off each one.
+
+    a reel does not have "the" on-image text: it has a caption that changes, a stitched reply, a
+    screenshot held up for two seconds. so frames are spread across the duration, read one by one,
+    and consecutive repeats collapsed, because a line that stays on screen is one line of evidence
+    and not four. this needs ffmpeg on the machine; without it the refusal says so rather than
+    returning an empty read that looks like a silent video.
+    """
+    frames = DEFAULT_FRAMES if frames is None else frames
+    max_seconds = DEFAULT_VIDEO_SECONDS if max_seconds is None else max_seconds
+    if not frames:
+        return {"frames": [], "refusal": "video reading is switched off"}
+    binary = tesseract()
+    if not binary:
+        return {"frames": [], "refusal": "no tesseract binary for frames"}
+    if not shutil.which("ffmpeg"):
+        return {"frames": [], "refusal": "no ffmpeg binary to cut frames"}
+    import pytesseract  # noqa: PLC0415 - optional, only present with the binary
+    from PIL import Image
+
+    pytesseract.pytesseract.tesseract_cmd = binary
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "reel.bin")
+        with open(src, "wb") as fh:
+            fh.write(raw)
+        span = min(_duration(src) or max_seconds, max_seconds)
+        step = max(1.0, span / max(1, frames))
+        pattern = os.path.join(tmp, "frame%03d.png")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vf", f"fps=1/{step}",
+                        "-frames:v", str(frames), pattern], capture_output=True, timeout=180,
+                       check=False)
+        read = []
+        for index, path in enumerate(sorted(glob.glob(os.path.join(tmp, "frame*.png")))):
+            try:
+                text = _clean(pytesseract.image_to_string(_prepare(Image.open(path)),
+                                                          config="--psm 6"))
+            except Exception:  # noqa: BLE001 - one unreadable frame must not lose the rest
+                continue
+            if text:
+                read.append({"at": round(index * step, 1), "text": text})
+    merged: list[dict] = []
+    for item in read:  # a caption held for three sampled frames is one line, not three
+        if not merged or merged[-1]["text"] != item["text"]:
+            merged.append(item)
+    return {"frames": merged, "refusal": None}
+
+
+def from_video_url(url: str, frames: int | None = None, timeout: int = 180) -> dict:
+    """fetch the reel itself, because the thumbnail is the first frame and usually the least useful."""
+    if not available().get("route"):
+        return {"frames": [], "refusal": available()["why"]}
+    fetched = _fetch(url, timeout=max(timeout, 60), limit=VIDEO_MAX_BYTES, kind="video/")
+    if not fetched:
+        return {"frames": [], "refusal": "video url was not fetchable"}
+    return video_frames(fetched[0], frames=frames)
+
+
 def scan(posts: list[dict], limit: int = 6, url_key: str = "media_url") -> dict:
     """read the first image of up to `limit` posts and report what each one actually said."""
     state = available()
@@ -138,19 +225,32 @@ def scan(posts: list[dict], limit: int = 6, url_key: str = "media_url") -> dict:
     if not state.get("route"):
         out["refusals"].append(state["why"])
         return out
+    frames = _env_int("SLEUTH_OCR_VIDEO_FRAMES", DEFAULT_FRAMES)
     for post in posts:
         if out["checked"] >= limit:
             break
-        url = post.get(url_key) or post.get("displayUrl") or post.get("thumbnail")
+        # a reel is read frame by frame; only a still is read from its single image
+        video = post.get("video_url")
+        url = video or post.get(url_key) or post.get("displayUrl") or post.get("thumbnail")
         if not url:
             continue
         out["checked"] += 1
         with vision.session():  # one dead key must not cost a request per post
-            read = from_url(url)
+            read = from_video_url(url, frames=frames) if video else from_url(url)
+        if video:
+            text = " | ".join(item["text"] for item in read.get("frames") or [])
+            if text:
+                out["found"] += 1
+                out["texts"].append({"at": post.get("at") or post.get("timestamp"), "url": url,
+                                     "text": text, "kind": "video", "route": "tesseract",
+                                     "frames": read["frames"]})
+            elif read.get("refusal"):
+                out["refusals"].append(str(read["refusal"])[:160])
+            continue
         if read.get("text"):
             out["found"] += 1
             out["texts"].append({"at": post.get("at") or post.get("timestamp"), "url": url,
-                                 "text": read["text"], "route": read.get("route")})
+                                 "text": read["text"], "kind": "image", "route": read.get("route")})
         elif read.get("refusal"):
             out["refusals"].append(str(read["refusal"])[:160])
     return out

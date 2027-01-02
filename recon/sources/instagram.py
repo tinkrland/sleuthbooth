@@ -100,6 +100,8 @@ def collect(docket: Docket, handle: str) -> None:
             "comments": post.get("commentsCount"),
             "caption": (post.get("caption") or "")[:180],
             "media_url": post.get("displayUrl") or ((post.get("images") or [None])[0]),
+            # the thumbnail is the first frame of a reel, which is usually the least interesting one
+            "video_url": post.get("videoUrl") or post.get("video_url"),
             "pinned": post.get("isPinned"),
             "tagged": [t.get("username") for t in (post.get("taggedUsers") or [])][:6],
         })
@@ -112,7 +114,7 @@ def collect(docket: Docket, handle: str) -> None:
     # timestamp still has a picture and the picture is the point.
     by_url = {item.get("url"): item.get("text") for item in read.get("texts") or [] if item.get("url")}
     for post in recent:
-        text = by_url.get(post.get("media_url"))
+        text = by_url.get(post.get("video_url")) or by_url.get(post.get("media_url"))
         if text:
             post["media_text"] = text
 

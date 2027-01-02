@@ -137,3 +137,80 @@ class TestTesseractIsTheFreeRoute(unittest.TestCase):
         out = ocr.transcribe(buffer.getvalue(), "image/png")
         self.assertEqual(out["route"], "tesseract")
         self.assertIn("THE WALL IS REAL", out["text"])
+
+
+def _reel(path: str, lines: list[str], seconds: int = 3) -> bytes:
+    """a real little video, so the frame cutting is tested rather than mocked."""
+    import subprocess
+
+    from PIL import Image, ImageDraw
+
+    parts = []
+    for index, line in enumerate(lines):
+        frame = Image.new("RGB", (640, 360), "white")
+        ImageDraw.Draw(frame).text((40, 160), line, fill="black")
+        still = f"{path}_{index}.png"
+        frame.save(still)
+        parts.append(still)
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    for still in parts:
+        cmd += ["-loop", "1", "-t", str(seconds), "-i", still]
+    cmd += ["-filter_complex", f"concat=n={len(parts)}:v=1:a=0,fps=10", "-pix_fmt", "yuv420p", path]
+    subprocess.run(cmd, check=True, capture_output=True, timeout=120)
+    return open(path, "rb").read()
+
+
+@unittest.skipUnless(__import__("shutil").which("ffmpeg") and __import__("shutil").which("tesseract"),
+                     "needs ffmpeg and tesseract")
+class TestReelsAreReadFrameByFrame(unittest.TestCase):
+    def test_a_caption_that_changes_midway_is_caught_at_both_points(self):
+        raw = _reel("/tmp/_t_reel_two.mp4", ["POV: he liked her post", "she said hypergamy is real"])
+        out = ocr.video_frames(raw, frames=6)
+        texts = [f["text"] for f in out["frames"]]
+        self.assertEqual(len(texts), 2)
+        self.assertIn("POV", texts[0])
+        self.assertIn("hypergamy", texts[1])
+        self.assertLess(out["frames"][0]["at"], out["frames"][1]["at"])
+
+    def test_a_caption_held_on_screen_is_one_line_not_one_per_frame(self):
+        raw = _reel("/tmp/_t_reel_hold.mp4", ["THE WALL IS REAL", "THE WALL IS REAL"])
+        out = ocr.video_frames(raw, frames=6)
+        self.assertEqual(len(out["frames"]), 1)
+
+
+class TestVideoRefusalsAreNamed(unittest.TestCase):
+    def test_no_ffmpeg_says_so(self):
+        def fake_which(name):
+            return None if name == "ffmpeg" else "/usr/bin/tesseract"
+
+        with mock.patch.object(ocr.shutil, "which", fake_which):
+            out = ocr.video_frames(b"not a video")
+        self.assertEqual(out["frames"], [])
+        self.assertIn("ffmpeg", out["refusal"])
+
+    def test_switched_off_is_not_a_silent_video(self):
+        out = ocr.video_frames(b"anything", frames=0)
+        self.assertIn("switched off", out["refusal"])
+
+    def test_a_reel_with_no_video_url_is_read_as_its_still(self):
+        posts = [{"at": "2027-01-01T22:00:00Z", "media_url": "https://cdn.example/still.jpg"}]
+        with mock.patch.object(ocr, "available", return_value={"route": "tesseract", "why": "x"}), \
+             mock.patch.object(ocr, "from_url", return_value={"text": "A STILL", "route": "tesseract"}), \
+             mock.patch.object(ocr, "from_video_url") as video:
+            out = ocr.scan(posts, limit=1)
+        video.assert_not_called()
+        self.assertEqual(out["texts"][0]["kind"], "image")
+
+    def test_a_reel_is_read_from_the_video_not_the_thumbnail(self):
+        posts = [{"at": "2027-01-01T22:00:00Z", "media_url": "https://cdn.example/still.jpg",
+                  "video_url": "https://cdn.example/reel.mp4"}]
+        frames = {"frames": [{"at": 0.0, "text": "FIRST"}, {"at": 3.0, "text": "SECOND"}],
+                  "refusal": None}
+        with mock.patch.object(ocr, "available", return_value={"route": "tesseract", "why": "x"}), \
+             mock.patch.object(ocr, "from_url") as still, \
+             mock.patch.object(ocr, "from_video_url", return_value=frames):
+            out = ocr.scan(posts, limit=1)
+        still.assert_not_called()
+        self.assertEqual(out["texts"][0]["text"], "FIRST | SECOND")
+        self.assertEqual(out["texts"][0]["kind"], "video")
+        self.assertEqual(len(out["texts"][0]["frames"]), 2)
