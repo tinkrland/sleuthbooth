@@ -129,9 +129,12 @@ def collect(docket: Docket, handle: str) -> None:
     docket.add(Signal(NAME, docket.subject, "activity", observed, url,
                       CONFIRMED if stamps else PARTIAL, note))
 
-    # tagged posts are other people's pictures of him: the account name on the post is theirs, the
-    # tag is the claim, and it is the one feed where he is not the author. that makes it the best
-    # route to who he spends time with and where, and the weakest route to what he thinks.
+    # tagged posts are other people's pictures of him, and they are a pivot rather than a transcript.
+    # a man rarely curates his own grid, so his newest and cleanest photos are usually the ones friends
+    # posted at a wedding, a night out or a group trip, and those are the exact candid shots he crops
+    # for hinge or tinder. so the urls leave here as reverse-image candidates with the tagger, the date
+    # and the place attached, and nothing is read out of the pixels: a friend's caption says what she
+    # thought of the evening, never what he is doing on a dating app.
     tagged: list[dict] = []
     tagged_note = ""
     try:
@@ -141,32 +144,29 @@ def collect(docket: Docket, handle: str) -> None:
         tagged_note = f"tagged posts not read: {exc}"
     tagged_recent: list[dict] = []
     for post in tagged or []:
+        media = post.get("displayUrl") or ((post.get("images") or [None])[0])
         tagged_recent.append({
             "at": post.get("timestamp"),
             "by": post.get("ownerUsername") or post.get("username"),
             "caption": (post.get("caption") or "")[:180],
-            "media_url": post.get("displayUrl") or ((post.get("images") or [None])[0]),
+            "media_url": media,
             "video_url": post.get("videoUrl"),
             "location": post.get("locationName") or post.get("location"),
             "likes": post.get("likesCount"),
         })
-    tagged_read: dict = {}
-    if tagged_recent:
-        tagged_read = ocr.scan(tagged_recent, limit=int(os.environ.get("SLEUTH_OCR_TAGGED_ITEMS", "4") or 4))
-        tagged_by_url = {t.get("url"): t.get("text") for t in tagged_read.get("texts") or [] if t.get("url")}
-        for post in tagged_recent:
-            text = tagged_by_url.get(post.get("video_url")) or tagged_by_url.get(post.get("media_url"))
-            if text:
-                post["media_text"] = text
+    pivots = [{"media_url": t["media_url"], "video_url": t.get("video_url"), "at": t["at"],
+               "by": t["by"], "location": t.get("location"),
+               "why": "candidate for reverse image search against a dating profile photo"}
+              for t in tagged_recent if t["media_url"] or t.get("video_url")]
     taggers = sorted({t["by"] for t in tagged_recent if t.get("by")})
     docket.add(Signal(NAME, docket.subject, "activity",
                       {"tagged_sampled": len(tagged_recent), "tagged_recent": tagged_recent[:8],
-                       "taggers": taggers[:12],
-                       "tagged_media_text": [t["text"] for t in (tagged_read.get("texts") or [])][:8]},
+                       "taggers": taggers[:12], "reverse_image_candidates": pivots[:8]},
                       url, CONFIRMED if tagged_recent else PARTIAL,
                       "; ".join(x for x in (
                           f"{len(tagged_recent)} post(s) tagging him, by {', '.join(taggers[:4])}"
                           if tagged_recent else tagged_note or "no tagged posts returned",
-                          "the caption is theirs, not his: a tag proves he was in the picture, "
-                          "never that he was there",
+                          "tagged media is a pivot, not a transcript: the candid shot is the one he "
+                          "crops for a dating profile, so these urls go to reverse image search and "
+                          "are never OCR'd",
                       ) if x)))

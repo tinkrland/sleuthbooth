@@ -124,6 +124,23 @@ class TestScoring(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertIn("unobservable", " ".join(found[0].evidence))
 
+    def test_the_number_is_split_into_code_and_subscriber(self):
+        from engine.workers import email_recon
+
+        self.assertEqual(email_recon.split_phone("+447700900123"), ("44", "7700900123"))
+        self.assertEqual(email_recon.split_phone("+1 (415) 555-0132"), ("1", "4155550132"))
+
+    def test_a_registered_platform_is_parsed_out_of_ignorants_output(self):
+        from engine.workers import email_recon
+
+        done = SimpleNamespace(stdout="[+] Instagram\n[+] Hinge\n[-] Tinder\n", returncode=0)
+        with mock.patch.object(email_recon, "_which", return_value="/usr/local/bin/ignorant"), \
+             mock.patch.object(email_recon.subprocess, "run", return_value=done) as run:
+            out = email_recon.run_ignorant("+447700900123")
+        self.assertEqual(out["registered_on"], ["Hinge", "Instagram"])
+        self.assertIn("unobservable", out["note"])
+        self.assertEqual(run.call_args[0][0][1:3], ["44", "7700900123"])
+
     def test_ignorant_absent_reports_rather_than_guessing(self):
         from engine.workers import email_recon
 

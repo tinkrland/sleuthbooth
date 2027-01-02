@@ -30,6 +30,23 @@ MAX_EMAILS = 3
 
 USED_RE = re.compile(r"\[\+\]\s*([A-Za-z0-9._\-]+)")
 PHONE_RE = re.compile(r"\+?\d[\d\s().\-]{7,17}\d")
+# ignorant takes the dialling code as its own argument, so the number has to be split before it is
+# asked. longest match first, or 1 would swallow 1x numbers that belong to another country
+DIAL_CODES = ("1", "7", "20", "27", "30", "31", "32", "33", "34", "36", "39", "40", "41", "43",
+              "44", "45", "46", "47", "48", "49", "51", "52", "54", "55", "56", "57", "58", "60",
+              "61", "62", "63", "64", "65", "66", "81", "82", "84", "86", "90", "91", "92", "94",
+              "95", "98", "212", "213", "216", "218", "220", "221", "233", "234", "254", "255",
+              "256", "260", "263", "264", "351", "352", "353", "358", "380", "420", "421", "852",
+              "880", "886", "961", "962", "971", "972", "973", "974", "977")
+
+
+def split_phone(phone: str) -> tuple[str | None, str]:
+    """country code and subscriber number, the two things ignorant wants separately."""
+    digits = re.sub(r"\D", "", phone or "")
+    for code in sorted(DIAL_CODES, key=len, reverse=True):
+        if digits.startswith(code) and len(digits) > len(code) + 4:
+            return code, digits[len(code):]
+    return None, digits
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,24}")
 
 
@@ -61,8 +78,11 @@ def run_ignorant(phone: str) -> dict:
     binary = _which("ignorant")
     if not binary:
         return {"error": "ignorant not installed", "phone": phone}
+    code, subscriber = split_phone(phone)
+    if not code:
+        return {"error": "ignorant needs a dialling code and this number has none", "phone": phone}
     try:
-        proc = subprocess.run([binary, phone, "--only-used", "--no-color"],
+        proc = subprocess.run([binary, code, subscriber, "--only-used", "--no-color", "-T", "8"],
                               capture_output=True, text=True, timeout=config.HOLEHE_TIMEOUT)
     except subprocess.TimeoutExpired:
         return {"error": f"ignorant exceeded {config.HOLEHE_TIMEOUT}s", "phone": phone}
