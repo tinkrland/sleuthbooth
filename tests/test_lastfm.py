@@ -44,13 +44,13 @@ class TestItReads(unittest.TestCase):
             lastfm.collect(docket(), "lastfm")
         self.assertEqual(run.call_count, 1)
 
-    def test_a_profile_with_no_scrobbles_is_partial_not_a_quiet_zero(self):
+    def test_no_recent_rows_is_partial_and_never_a_quiet_zero(self):
         with mock.patch.object(_apify, "run", return_value=(ROWS[:1], "actor, 1 item(s)")):
             d = docket()
             lastfm.collect(d, "lastfm")
         activity = d.of("activity")[0]
         self.assertEqual(activity.confidence, PARTIAL)
-        self.assertIn("not a quiet zero", activity.note)
+        self.assertIn("no quiet zero", activity.note)
         self.assertEqual(activity.observed["recent"], [])
 
     def test_a_timestamp_without_a_zone_is_read_as_utc(self):
