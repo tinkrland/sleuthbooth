@@ -207,11 +207,21 @@ def _hour(iso: str | None) -> int | None:
 
 def playlist_items(token: str | None, playlist_id: str) -> dict:
     """added_at is the interesting field: it reveals curation at 2am, and added_by
-    reveals every other account contributing to a shared playlist."""
-    fields = "items(added_at,added_by.id,track(name,artists(name))),next"
+    reveals every other account contributing to a shared playlist.
+
+    a playlist can hold episodes as well as tracks, and an episode is the only place spotify ever
+    puts podcast listening in public: the item carries the show, the publisher and the added_at, so
+    a saved episode is a timestamped trace of what he was listening to, the same way a saved track
+    is. the older `track` key still answers for music-only playlists, and `item` is the current
+    spelling, so both are read rather than assuming music.
+    """
+    fields = "items(added_at,added_by.id,item(name,type,artists(name),show(name,publisher))),next"
+    legacy = "items(added_at,added_by.id,track(name,artists(name))),next"
     data, status, detail = _get(token, f"/playlists/{playlist_id}/items?limit=100&fields={fields}")
-    if not data:  # the endpoint was renamed; /tracks is the pre-2025 spelling
-        data, status, detail = _get(token, f"/playlists/{playlist_id}/tracks?limit=100&fields={fields}")
+    if not data:  # music-only playlists answer the pre-2025 spelling
+        data, status, detail = _get(token, f"/playlists/{playlist_id}/items?limit=100&fields={legacy}")
+    if not data:  # and the endpoint itself was renamed once
+        data, status, detail = _get(token, f"/playlists/{playlist_id}/tracks?limit=100")
     if not data:
         return {"error": f"{status} {detail}", "playlist_id": playlist_id}
 
@@ -219,6 +229,7 @@ def playlist_items(token: str | None, playlist_id: str) -> dict:
     hours: dict[int, int] = {}
     late = 0
     contributors: dict[str, int] = {}
+    episodes: list[dict] = []
     for item in items:
         hour = _hour(item.get("added_at"))
         if hour is not None:
@@ -228,22 +239,62 @@ def playlist_items(token: str | None, playlist_id: str) -> dict:
         adder = (item.get("added_by") or {}).get("id")
         if adder:
             contributors[adder] = contributors.get(adder, 0) + 1
+        payload = item.get("item") or item.get("track") or {}
+        show = payload.get("show") or {}
+        if payload.get("type") == "episode" or show:
+            episodes.append({
+                "episode": payload.get("name"),
+                "show": show.get("name"),
+                "publisher": show.get("publisher"),
+                "added_at": item.get("added_at"),
+                "added_by": adder,
+            })
     return {
         "playlist_id": playlist_id,
         "tracks": len(items),
+        "episode_count": len(episodes),
+        "episodes": episodes[:10],
         "added_hour_histogram": dict(sorted(hours.items())),
         "late_night_share": round(late / len(items), 3) if items else None,
         "contributors": contributors,
         "sample": [
             {
-                "track": (i.get("track") or {}).get("name"),
-                "artists": [a.get("name") for a in (((i.get("track") or {}).get("artists")) or [])],
+                "track": (i.get("item") or i.get("track") or {}).get("name"),
+                "artists": [a.get("name") for a in (((i.get("item") or i.get("track") or {}).get("artists")) or [])],
                 "added_at": i.get("added_at"),
                 "added_by": (i.get("added_by") or {}).get("id"),
             }
             for i in items[:10]
         ],
     }
+
+
+def podcast_trace(token: str | None, playlists: list[dict], limit: int = 5) -> Signal | None:
+    """the only public podcast surface spotify has, read as what it is.
+
+    a saved episode in a public playlist is a timestamped statement, and the show name says what
+    kind of listening it was. it is not a listening history: spotify publishes none, and a played
+    episode that was never saved leaves no public trace at all.
+    """
+    episodes: list[dict] = []
+    checked = 0
+    for playlist in playlists:
+        if not playlist.get("id") or checked >= limit:
+            continue
+        checked += 1
+        found = playlist_items(token, playlist["id"])
+        for episode in found.get("episodes") or []:
+            episodes.append({**episode, "playlist": playlist.get("name") or playlist["id"]})
+    if not episodes:
+        return None
+    shows = sorted({e["show"] for e in episodes if e.get("show")})
+    return Signal(worker="spotify", kind="podcast_playlist", observed={
+        "count": len(episodes),
+        "shows": shows,
+        "episodes": episodes[:10],
+        "playlists_checked": checked,
+    }, url="https://open.spotify.com", confidence="confirmed" if any(e.get("added_at") for e in episodes) else "partial",
+        note="episodes saved into public playlists, with the date each was added; spotify publishes no listening history")
 
 
 # ---------------------------------------------------------------- collect ---
@@ -319,6 +370,10 @@ def collect(case_id: str, params: dict, dossier) -> dict:
                          "unlisted_count": len(unlisted)},
                url=f"https://open.spotify.com/user/{user_id}", confidence="confirmed")
     )
+    podcast = podcast_trace(token, [p for p in playlists if p.get("id")])
+    if podcast:
+        signals.append(podcast)
+
     if unlisted:
         signals.append(
             Signal(worker="spotify", kind="unlisted_public_playlist",

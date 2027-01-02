@@ -81,9 +81,11 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "unavailable",
         "nothing public",
         "podcast listening is private by design: apple podcasts, pocket casts and overcast expose no "
-        "per-user activity, and stats.fm's streams carry music only (no episode fields). what does "
-        "surface is an episode inside a public spotify playlist, which needs the spotify key, and a "
-        "podcast appearance, which querit's web mentions already cover",
+        "per-user activity, spotify publishes no listening history, and stats.fm's streams carry music "
+        "only (no episode fields). the one public surface spotify does have is a saved episode inside "
+        "a public playlist, which the spotify worker now reads as podcast_playlist (show, publisher, "
+        "added_at) once its key exists; a played-but-never-saved episode leaves nothing. a podcast "
+        "appearance is covered separately by querit's web mentions",
     ),
     "venmo": (
         "unavailable",
