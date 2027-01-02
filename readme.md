@@ -27,13 +27,47 @@ we operationalize open-source intelligence for personal risk assessment. callers
 
 ### capabilities
 
-- **passive recon & footprinting:** mid-call tool execution queries public endpoints across social graphs, music streaming telemetry, and peer-to-peer payment ledgers to map his digital footprint.
-- **the open network, read properly:** bluesky publishes likes and replies as public records on the account's own PDS, so the desk samples what he liked, whose posts they were, what hour he liked them at, and who he replies to. instagram, tiktok, x and snapchat have no public read api, so they run through metered apify actors that are named, priced and capped, and never fire unless asked for. reddit needs only a free script app. a post he deleted is not gone either: the internet archive's capture index dates every snapshot of his profile, and the pullpush reddit dump keeps bodies reddit no longer serves, so the words come back with the hour they were written and are labelled recovered rather than proven deleted. imessage has no last-seen surface at all, and the audit says so instead of implying otherwise. where a post is a picture rather than a sentence, the words in the picture are read: local tesseract transcribes meme text, stickers and overlaid captions verbatim, free and offline, so a repost with no caption still carries the argument it was reposting. a reel is read the same way but across time, since its caption changes: frames are sampled over the duration, read one by one, and a line held on screen collapses to one line of evidence.
+- **passive recon & footprinting:** mid-call tool execution queries public endpoints across social graphs, watch and listening telemetry, public archives and the open web to map his digital footprint.
 - **behavioral anomaly detection:** flags deviations from baseline activity, including suspiciously enthusiastic commenting on a girl named sophia, sudden playlist shifts, and cryptic late-night venmo timestamps.
 - **disambiguation, on the record:** one handle is not one person. the desk lists the colliding identities, asks which one is the subject, and pins it, so the report says who was excluded instead of quietly briefing the wrong man.
 - **caller evidence, filed honestly:** a screenshot described or uploaded is fingerprinted, its handles and timestamps extracted, and filed as caller-supplied. never as verified.
 - **session memory:** the second call about the same subject reuses the last collection and states its age out loud, because a cache presented as a live run is just another bluff.
 - **incident response:** translates weak signals into an actionable threat assessment and recommends immediate containment strategies (e.g., enforcing a 4-hour delivery delay, deploying a low-effort "haha" payload, or initiating full roster rotation).
+
+**what each source is worth, and what it is not.** one row per source, the route that actually works today, and the sign it yields. metered rows cost money per item and never fire unless named.
+
+| source | route | the sign it yields | what it does in a case |
+| --- | --- | --- | --- |
+| github | keyless api | identity, public events with timestamps, repo activity | identity anchor, activity clock |
+| bluesky | keyless, the account's own pds | profile, likes with their author and hour, replies, follower ledger | who he engages, and at what hour |
+| steam | keyless api | identity, presence, playtime | "online, not replying" |
+| letterboxd | keyless rss | films watched, ratings, rewatch flag, watch timestamps | co-watch windows (a clock) |
+| stats.fm | keyless api | recent streams with utc end times, top artists | listening clock, taste |
+| twitch | keyless graphql | channel profile, live state, category, tags | manosphere alarm on his own channel |
+| discord | lanyard, opt-in only | status, current activity, spotify track, devices | presence, and a listening clock |
+| archive | wayback cdx + pullpush dump | capture dates, post text recovered from captures, reddit bodies the site no longer serves | deleted posts, recovered not proven |
+| querit | keyed | web mentions | off-platform mentions |
+| reddit | free script app (key) | account age, karma, comments, submissions, last activity | his own words, last activity |
+| spotify | developer app (key) | public playlists, saved episodes, follower counts | curation clock, podcast saves |
+| ghunt | google session (key) | account presence, gaia id, containers | email to google, dormant until a session |
+| instagram | apify, metered | profile, posts, engagement, on-image text | his media feed, read frame by frame |
+| tiktok | apify, metered | profile, videos, engagement | his media feed |
+| x | apify, metered | profile, posts, replies, reposts, last post | public statements |
+| snapchat | apify, metered | public profile, public stories, snap-count delta between two checks | "moved while he was quiet" |
+| last.fm | apify, metered | totals, top artists, top albums, scrobbling since | taste, never a clock |
+| venmo | no public route | nothing | refused: no public ledger or transaction notes |
+| imessage | no remote route | nothing | refused: read receipts are per-conversation and end-to-end |
+| audible, podcasts | no public route | nothing | refused: no listening api anywhere |
+
+**how the data points join up.** a source is only useful if its output plugs into another source's output, so every signal carries one of three join keys:
+
+- **handles** are edges. stage 4 entity resolution merges profiles into a person when two independent edges agree, so the same man is one row across github, bluesky, reddit and steam, and a pin can narrow which one is him without touching the evidence.
+- **clocks** are timestamps in utc. only four sources carry one: letterboxd watch times, stats.fm stream end times, spotify playlist and episode saves, and discord presence. stage 3 lines them up and reports the windows where two independent clocks ran inside six hours, because that is the only version of "he was up" that is not a guess.
+- **text** is what the alarm reads. twitch tags and titles, reddit subreddits, bsky posts, and the words inside his memes all run through one watchlist lexicon, so a captionless repost still trips the manosphere alarm on its own text.
+
+**enumeration first, then the sources above.** sherlock and maigret sweep 2,500+ sites for the handle and its variants, crawl the link-in-bio, and harvest emails; holehe turns an email into the 120+ sites that answer for it; ghunt is the google half of that and stays dormant without a session. those tools find the accounts, the adapters above read them, and the capability matrix refuses to blur the two.
+
+**media is read, not described.** a post that is a picture carries its argument in the pixels, so local tesseract transcribes meme text, stickers and captions verbatim, free and offline: greyscale, tripled, psm 6. a reel is read the same way across time, since its caption changes: frames are sampled over the duration, read one by one, and a line held on screen collapses to one line of evidence. what cannot be read is refused by name, never reported as a silent video or an empty profile.
 
 ### target demographic
 
