@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 
+from .. import ocr
 from ..signals import CONFIRMED, PARTIAL, Docket, Signal, hours_of
 from . import _apify
 
@@ -98,10 +99,30 @@ def collect(docket: Docket, handle: str) -> None:
             "likes": post.get("likesCount"),
             "comments": post.get("commentsCount"),
             "caption": (post.get("caption") or "")[:180],
+            "media_url": post.get("displayUrl") or ((post.get("images") or [None])[0]),
             "pinned": post.get("isPinned"),
             "tagged": [t.get("username") for t in (post.get("taggedUsers") or [])][:6],
         })
 
-    docket.add(Signal(NAME, docket.subject, "activity",
-                      {"posts_sampled": len(posts), "recent": recent[:12], **hours_of(stamps)},
-                      url, CONFIRMED if stamps else PARTIAL, _apify.spend(ACTOR, len(posts))))
+    # the account name says little about a meme and nothing about a repost, so the pixels are read:
+    # on-image text is matched against the watchlist the same way a caption is, and it is labelled
+    # as on-image text so the two voices never get confused in a report.
+    read = ocr.scan(recent, limit=int(os.environ.get("SLEUTH_OCR_MAX_ITEMS", "6") or 6))
+    # matched on the media url rather than the timestamp, because a post without a parseable
+    # timestamp still has a picture and the picture is the point.
+    by_url = {item.get("url"): item.get("text") for item in read.get("texts") or [] if item.get("url")}
+    for post in recent:
+        text = by_url.get(post.get("media_url"))
+        if text:
+            post["media_text"] = text
+
+    observed = {"posts_sampled": len(posts), "recent": recent[:12], **hours_of(stamps),
+                "ocr": {"route": read.get("route"), "checked": read.get("checked"),
+                        "found": read.get("found"), "refusals": (read.get("refusals") or [])[:3]}}
+    if read.get("texts"):
+        observed["media_text"] = [t["text"] for t in read["texts"]]
+    note = _apify.spend(ACTOR, len(posts))
+    note += (f"; on-image text: {read.get('found')}/{read.get('checked')} read via {read.get('route')}"
+             if read.get("route") else f"; on-image text not read: {(read.get('refusals') or ['no route'])[0]}")
+    docket.add(Signal(NAME, docket.subject, "activity", observed, url,
+                      CONFIRMED if stamps else PARTIAL, note))

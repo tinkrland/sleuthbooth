@@ -125,6 +125,7 @@ def _consumption(dossier: Dossier) -> tuple[str, list[str]]:
                 if item.get("subreddit"):
                     subs.append(item["subreddit"])
                 texts.append(item.get("text") or item.get("title") or item.get("body"))
+                texts.append(item.get("media_text"))  # the words in the picture, not the account name
         for key in ("follows", "following", "followed", "new_follows", "removed"):
             for item in observed.get(key) or []:
                 if isinstance(item, dict):
@@ -133,7 +134,9 @@ def _consumption(dossier: Dossier) -> tuple[str, list[str]]:
                     handles.append(item)
         for item in observed.get("recent") or []:
             if isinstance(item, dict):
-                texts.extend([item.get("text"), item.get("caption"), item.get("title")])
+                texts.extend([item.get("text"), item.get("caption"), item.get("title"),
+                              item.get("media_text")])
+        texts.extend(observed.get("media_text") or [])
         texts.extend([observed.get("description"), observed.get("game"), observed.get("title"),
                       " ".join(t for t in (observed.get("tags") or []) if isinstance(t, str))])
         for key in ("login", "handle"):
