@@ -29,6 +29,7 @@ from ..schemas import Entity, Signal, SourceAuditEntry
 MAX_EMAILS = 3
 
 USED_RE = re.compile(r"\[\+\]\s*([A-Za-z0-9._\-]+)")
+PHONE_RE = re.compile(r"\+?\d[\d\s().\-]{7,17}\d")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,24}")
 
 
@@ -47,6 +48,46 @@ def run_holehe(email: str) -> dict:
         return {"error": f"holehe exceeded {config.HOLEHE_TIMEOUT}s", "email": email}
     used = USED_RE.findall(proc.stdout or "")
     return {"email": email, "registered_on": sorted({u.strip() for u in used if u.strip()})}
+
+
+def run_ignorant(phone: str) -> dict:
+    """phone to account reverse lookup, the same trick as holehe with a number instead of an address.
+
+    mobile dating apps have no public usernames, so a handle sweep returns nothing and the number is
+    the only thread. ignorant asks the sign-up and password-reset endpoints which platforms already
+    know it. a hit proves an account exists; it cannot say whether he opened the app this year, and
+    the note says so rather than implying activity.
+    """
+    binary = _which("ignorant")
+    if not binary:
+        return {"error": "ignorant not installed", "phone": phone}
+    try:
+        proc = subprocess.run([binary, phone, "--only-used", "--no-color"],
+                              capture_output=True, text=True, timeout=config.HOLEHE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return {"error": f"ignorant exceeded {config.HOLEHE_TIMEOUT}s", "phone": phone}
+    used = USED_RE.findall(proc.stdout or "")
+    return {"phone": phone, "registered_on": sorted({u.strip() for u in used if u.strip()}),
+            "note": "account existence only: last active is unobservable via public routes"}
+
+
+def phones_for(dossier, params: dict) -> list[str]:
+    """numbers come from the caller, the same way addresses do, and are never guessed."""
+    found: list[str] = []
+    supplied = params.get("phones") or params.get("phone") or []
+    if isinstance(supplied, str):
+        supplied = [supplied]
+    for value in supplied:
+        if value:
+            found.append(str(value).strip())
+    for entity in getattr(dossier, "entities", []) or []:
+        kind = getattr(entity, "kind", "")
+        value = getattr(entity, "value", "")
+        if kind == "phone" and value:
+            found.append(str(value))
+        elif value and PHONE_RE.fullmatch(str(value).strip()):
+            found.append(str(value).strip())
+    return sorted(set(found))
 
 
 def ghunt_status() -> tuple[bool, str]:

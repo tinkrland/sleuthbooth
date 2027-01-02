@@ -28,6 +28,8 @@ WEIGHTS = {
     "synchronised_activity_window": 12,
     "saved_track_burst": 8,
     "manosphere_consumption": 14,
+    "adult_handle_edge": 16,
+    "phone_linked_dating_app": 20,
 }
 
 BANDS = ((0, 24, "clear"), (25, 54, "elevated"), (55, 100, "high"))
@@ -290,6 +292,26 @@ def compute(dossier: Dossier) -> Score:
                 f"{round(float(share) * 100)}% of sampled activity falls between 01:00 and 04:00",
                 [signal.url or f"{signal.worker}:{signal.kind}"])
 
+    # an adult profile is a handle edge, not a clock: it joins his gaming or github handle to a cam
+    # or tube site and says nothing about use. a phone hit on a dating platform is the same kind of
+    # claim, one step stronger, because the number had to be verified to register.
+    for signal in dossier.signals:
+        observed = getattr(signal, "observed", {}) or {}
+        source = getattr(signal, "source", None) or getattr(signal, "worker", None)
+        if source == "adult" and observed.get("found"):
+            whys = {a.get("site"): a.get("why") for a in observed.get("sites") or []}
+            add("adult_handle_edge",
+                "the same handle is registered on " + ", ".join(observed["found"]),
+                [f"{site}: {whys.get(site) or 'profile resolves'}" for site in observed["found"]])
+        if source == "ignorant":
+            # holehe and ignorant report platform names as the site spells them, the hint list is
+            # lowercase, so the comparison has to normalise or a real hinge hit reads as nothing
+            registered = {str(s).strip().lower() for s in observed.get("registered_on") or []}
+            hits = sorted(registered & {h.lower() for h in DATING_HINTS})
+            if hits:
+                add("phone_linked_dating_app",
+                    f"the number is registered on {', '.join(hits)}",
+                    ["account existence only: last active is unobservable via public routes"])
     add("manosphere_consumption", *_consumption(dossier))
 
     if dating_via_email and dating_via_handle:

@@ -28,6 +28,44 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "public playlists, listening telemetry",
         "client-credentials app required; user profile endpoint is inconsistent without user auth",
     ),
+    "adult": (
+        "live",
+        "handle edge on adult tube and cam sites",
+        "registration only: a hit proves the handle is registered and never that he logged in, paid "
+        "or watched. several of these sites answer an age gate or a login wall from a datacenter ip, "
+        "so a miss is unverified rather than a clean history",
+    ),
+    "whatsapp": (
+        "unavailable",
+        "—",
+        "no public presence, last-seen or location surface: whatsapp exposes nothing about a number "
+        "without the subject's own device, and a linked-device check needs their code",
+    ),
+    "apple_location": (
+        "unavailable",
+        "—",
+        "find my and apple's location sharing are account-to-account: a share is visible to the "
+        "people he shared it with, never publicly, so there is no route to it from outside",
+    ),
+    "snapmap": (
+        "unavailable",
+        "—",
+        "snap map location is shared only with friends he added. the public scraper returns profile "
+        "and spotlights, never location, and the friends-only snap score stays partial",
+    ),
+    "linkedin": (
+        "needs-key",
+        "identity anchor from a caller-supplied profile",
+        "no keyless scrape. a caller-supplied linkedin url, or a full name plus city matched to his "
+        "linktree or instagram, is filed as a verified pin for his real name, employer and school, "
+        "which is what makes fuzzy handle matching safe afterwards",
+    ),
+    "reverse_image": (
+        "needs-key",
+        "—",
+        "no keyless reverse image api: tineye, yandex and lens need a browser session or a paid key. "
+        "the input is a caller-supplied solo photo, and a hit is a candidate to pin, not a match",
+    ),
     "archive": (
         "live",
         "deleted or archived posts recovered from public dumps",
@@ -97,8 +135,8 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
     ),
     "venmo": (
         "unavailable",
-        "payment ledger, transaction notes",
-        "no public api for new integrations since the 2016 developer shutdown; the public feed "
+        "—",
+        "no public feed. a transaction is visible to his friends on the app, so the only routes are a mutual friend reading it or a screenshot the caller supplies, and neither is public data we can verify"
         "default changed to friends-only in may 2026; the profile page is client-rendered, so "
         "there is no honest route to a payment ledger",
     ),

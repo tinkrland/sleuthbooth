@@ -128,3 +128,45 @@ def collect(docket: Docket, handle: str) -> None:
              if read.get("route") else f"; on-image text not read: {(read.get('refusals') or ['no route'])[0]}")
     docket.add(Signal(NAME, docket.subject, "activity", observed, url,
                       CONFIRMED if stamps else PARTIAL, note))
+
+    # tagged posts are other people's pictures of him: the account name on the post is theirs, the
+    # tag is the claim, and it is the one feed where he is not the author. that makes it the best
+    # route to who he spends time with and where, and the weakest route to what he thinks.
+    tagged: list[dict] = []
+    tagged_note = ""
+    try:
+        tagged, _ = _apify.run(ACTOR, {"directUrls": [url], "resultsType": "tagged",
+                                       "resultsLimit": _apify.max_items()})
+    except Exception as exc:  # noqa: BLE001 - one input shape failing is not a case failure
+        tagged_note = f"tagged posts not read: {exc}"
+    tagged_recent: list[dict] = []
+    for post in tagged or []:
+        tagged_recent.append({
+            "at": post.get("timestamp"),
+            "by": post.get("ownerUsername") or post.get("username"),
+            "caption": (post.get("caption") or "")[:180],
+            "media_url": post.get("displayUrl") or ((post.get("images") or [None])[0]),
+            "video_url": post.get("videoUrl"),
+            "location": post.get("locationName") or post.get("location"),
+            "likes": post.get("likesCount"),
+        })
+    tagged_read: dict = {}
+    if tagged_recent:
+        tagged_read = ocr.scan(tagged_recent, limit=int(os.environ.get("SLEUTH_OCR_TAGGED_ITEMS", "4") or 4))
+        tagged_by_url = {t.get("url"): t.get("text") for t in tagged_read.get("texts") or [] if t.get("url")}
+        for post in tagged_recent:
+            text = tagged_by_url.get(post.get("video_url")) or tagged_by_url.get(post.get("media_url"))
+            if text:
+                post["media_text"] = text
+    taggers = sorted({t["by"] for t in tagged_recent if t.get("by")})
+    docket.add(Signal(NAME, docket.subject, "activity",
+                      {"tagged_sampled": len(tagged_recent), "tagged_recent": tagged_recent[:8],
+                       "taggers": taggers[:12],
+                       "tagged_media_text": [t["text"] for t in (tagged_read.get("texts") or [])][:8]},
+                      url, CONFIRMED if tagged_recent else PARTIAL,
+                      "; ".join(x for x in (
+                          f"{len(tagged_recent)} post(s) tagging him, by {', '.join(taggers[:4])}"
+                          if tagged_recent else tagged_note or "no tagged posts returned",
+                          "the caption is theirs, not his: a tag proves he was in the picture, "
+                          "never that he was there",
+                      ) if x)))

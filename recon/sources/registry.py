@@ -10,7 +10,7 @@ from __future__ import annotations
 import inspect
 import os
 
-from . import (archive, audible, bluesky, discord, evidence, github, ghunt, imessage, instagram, lastfm,
+from . import (adult, archive, audible, bluesky, discord, evidence, github, ghunt, imessage, instagram, lastfm,
                letterboxd, podcasts, querit,
                reddit, snapchat, statsfm, steam, tiktok, twitch, venmo, x)
 
@@ -23,6 +23,7 @@ ADAPTERS = {
     "statsfm": statsfm,
     "twitch": twitch,
     "archive": archive,
+    "adult": adult,
     "discord": discord,
     "reddit": reddit,
     "imessage": imessage,

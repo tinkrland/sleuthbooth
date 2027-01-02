@@ -34,7 +34,7 @@ we operationalize open-source intelligence for personal risk assessment. callers
 - **session memory:** the second call about the same subject reuses the last collection and states its age out loud, because a cache presented as a live run is just another bluff.
 - **incident response:** translates weak signals into an actionable threat assessment and recommends immediate containment strategies (e.g., enforcing a 4-hour delivery delay, deploying a low-effort "haha" payload, or initiating full roster rotation).
 
-**what each source is worth, and what it is not.** one row per source, the route that actually works today, and the sign it yields. metered rows cost money per item and never fire unless named.
+**what each source is worth, and what it is not.** one row per source, the route that actually works today, and the sign it yields. a dash means the source is a named refusal: there is no public route, and the report says so instead of implying an empty result.
 
 | source | route | the sign it yields | what it does in a case |
 | --- | --- | --- | --- |
@@ -46,18 +46,25 @@ we operationalize open-source intelligence for personal risk assessment. callers
 | twitch | keyless graphql | channel profile, live state, category, tags | manosphere alarm on his own channel |
 | discord | lanyard, opt-in only | status, current activity, spotify track, devices | presence, and a listening clock |
 | archive | wayback cdx + pullpush dump | capture dates, post text recovered from captures, reddit bodies the site no longer serves | deleted posts, recovered not proven |
+| adult | keyless handle check | a profile existing under his handle on a cam or tube site | handle edge: registration, never use |
 | querit | keyed | web mentions | off-platform mentions |
 | reddit | free script app (key) | account age, karma, comments, submissions, last activity | his own words, last activity |
 | spotify | developer app (key) | public playlists, saved episodes, follower counts | curation clock, podcast saves |
 | ghunt | google session (key) | account presence, gaia id, containers | email to google, dormant until a session |
 | instagram | apify, metered | profile, posts, engagement, on-image text | his media feed, read frame by frame |
 | tiktok | apify, metered | profile, videos, engagement | his media feed |
-| x | apify, metered | profile, posts, replies, reposts, last post | public statements |
+| x | apify, metered | profile, posts, replies, reposts, last post | public statements, and replies to creators |
 | snapchat | apify, metered | public profile, public stories, snap-count delta between two checks | "moved while he was quiet" |
 | last.fm | apify, metered | totals, top artists, top albums, scrobbling since | taste, never a clock |
-| venmo | no public route | nothing | refused: no public ledger or transaction notes |
-| imessage | no remote route | nothing | refused: read receipts are per-conversation and end-to-end |
-| audible, podcasts | no public route | nothing | refused: no listening api anywhere |
+| dating apps (tinder, bumble, hinge, feeld, grindr) | email or phone, via holehe and ignorant | whether an account exists for his address or number | registration only: last active is unobservable |
+| linkedin | caller-supplied url, or full name plus city | real name, employer, school | ground-truth pin, before any fuzzy handle match |
+| venmo | friends-only ledger | a payment, only if a friend reads it or the caller supplies a screenshot | caller-supplied breadcrumb, never verified |
+| imessage | — | — | read receipts are per-conversation and end-to-end |
+| whatsapp | — | — | no public presence, last-seen or location; a linked device needs his code |
+| apple location sharing | — | — | find my shares account-to-account, never publicly |
+| snap map | — | — | location is shared with friends he added; the scraper returns profile and spotlights only |
+| audible, podcasts | — | — | no listening api anywhere |
+| reverse image search | — | — | tineye, yandex and lens need a browser session or a paid key; a hit is a candidate to pin |
 
 **how the data points join up.** a source is only useful if its output plugs into another source's output, so every signal carries one of three join keys:
 
@@ -65,7 +72,9 @@ we operationalize open-source intelligence for personal risk assessment. callers
 - **clocks** are timestamps in utc. only four sources carry one: letterboxd watch times, stats.fm stream end times, spotify playlist and episode saves, and discord presence. stage 3 lines them up and reports the windows where two independent clocks ran inside six hours, because that is the only version of "he was up" that is not a guess.
 - **text** is what the alarm reads. twitch tags and titles, reddit subreddits, bsky posts, and the words inside his memes all run through one watchlist lexicon, so a captionless repost still trips the manosphere alarm on its own text.
 
-**enumeration first, then the sources above.** sherlock and maigret sweep 2,500+ sites for the handle and its variants, crawl the link-in-bio, and harvest emails; holehe turns an email into the 120+ sites that answer for it; ghunt is the google half of that and stays dormant without a session. those tools find the accounts, the adapters above read them, and the capability matrix refuses to blur the two.
+**enumeration first, then the sources above.** sherlock and whatsmyname sweep the handle and its variants across thousands of sites; maigret does the same with a tag filter, so `maigret <username> --tags dating,porn` narrows the sweep to the sites this case actually cares about; holehe turns an email into the sites that answer for it, ignorant does the same for a phone number, and blackbird and cupidcrawl add username-to-email correlation and people-search coverage. those tools find the accounts, the adapters above read them, and the capability matrix refuses to blur the two.
+
+**what a registration proves, and what it does not.** mobile dating apps have no public usernames, so a handle sweep returns zero and the only pivot is the address or number the caller supplies: a hit on hinge or okcupid proves an account exists and cannot say whether he swiped yesterday or last logged in during 2023, so the desk states "registered account detected; last active is unobservable via public routes". the same discipline applies to adult platforms, where a regular guy registers a standard viewer account to comment, tip or save favourites and rarely changes the username: `pornhub`, `xhamster`, `chaturbate`, `cam4` and `myfreecams` are checked for his handle, and a hit is filed as a handle edge that joins his gaming or github name to a cam or tube site, with no bio, no linktree and no text needed. it is one edge and it is never a clock: these sites answer an age gate or a login wall from a datacenter ip, so a miss is unverified rather than a clean history. the public replies and likes that do carry clocks come from elsewhere: bsky and x replies to creators, and reddit comment history in nsfw or local r4r subs through the free script app. linkedin is the opposite case: it is not scraped, and a caller-supplied profile, or a full name plus city matched to his linktree or instagram, is filed as a pin so his real name, employer and school are settled before any fuzzy handle match runs. and because guys rarely have many good photos, a caller-supplied solo photo is the input for a reverse image search, which is a candidate to pin rather than a match.
 
 **media is read, not described.** a post that is a picture carries its argument in the pixels, so local tesseract transcribes meme text, stickers and captions verbatim, free and offline: greyscale, tripled, psm 6. a reel is read the same way across time, since its caption changes: frames are sampled over the duration, read one by one, and a line held on screen collapses to one line of evidence. what cannot be read is refused by name, never reported as a silent video or an empty profile.
 

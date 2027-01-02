@@ -38,6 +38,8 @@ identity returns `null`, band `insufficient`, rather than a flattering zero.
 | `synchronised_activity_window` | 12 | `cross_source_window` | at least 2 windows where two independent sources were both active for the same subject inside 6h. letterboxd pubDate carries a per-user timezone offset, so the window is 6h and the signal is `partial` |
 | `saved_track_burst` | 8 | `saved_track_burst` | 6+ tracks saved inside 60 minutes. a bulk import looks identical, so this is a window to read, not a finding |
 | `manosphere_consumption` | 14 | reddit history, follows, public text, twitch channel | public attachment to manosphere-adjacent spaces, matched through `recon/watchlist.py`: a subreddit he posts in, a watched account he follows, jargon he writes, or the category and tags on his own channel. nobody's watch history is public, so this reads what he said and joined, never what he viewed |
+| `adult_handle_edge` | 16 | adult platform profiles | the same handle resolves to a profile on a cam or tube site (chaturbate, xhamster, pornhub, cam4, myfreecams). a regular viewer account needs no bio and no linktree, so the handle itself is the edge. registration only: these sites answer an age gate or a login wall, so a miss is unverified and use is never observable |
+| `phone_linked_dating_app` | 20 | phone reverse lookup (`ignorant`) | the caller's number is registered on a dating platform. mobile dating apps have no public usernames, so a handle sweep returns nothing and the number is the pivot. account existence only: last active is unobservable via public routes, and the evidence says so |
 | `multi_platform_presence` | 5 | `username_presence` | 8+ public profiles under one handle |
 
 ## bands
