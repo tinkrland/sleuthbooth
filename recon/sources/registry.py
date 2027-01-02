@@ -26,6 +26,7 @@ ADAPTERS = {
     "tiktok": tiktok,
     "x": x,
     "snapchat": snapchat,
+    "lastfm": lastfm,
 }
 
 # adapters that exist as a seam and cannot return data yet. they are registered separately
@@ -33,7 +34,6 @@ ADAPTERS = {
 SKELETONS = {
     "ghunt": ghunt,
     "venmo": venmo,
-    "lastfm": lastfm,
 }
 
 # sources that are not platforms and take no handle: caller-supplied material. they are

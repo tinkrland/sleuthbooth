@@ -30,8 +30,13 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
     ),
     "lastfm": (
         "needs-key",
-        "scrobble history, exact to the minute",
-        "api key required; it would be a third clock for stage 3",
+        "profile totals, top artists and albums, scrobbling-since",
+        "last.fm's own api is free but needs a key, and its html returns 403 to datacenter ips "
+        "(/user/rj, 424-byte body, 2027-01-02). the route is the metered apify actor "
+        "memo23/lastfm-scraper at $0.0005 per run plus a per-item charge, which needs "
+        "APIFY_API_TOKEN. it returns profile, top albums and top tracks only: three input shapes "
+        "(user mode, recent_tracks section, library url) all came back without a recent-track row, "
+        "so the scrobble clock stage 3 wanted is still missing and needs a free api key instead",
     ),
     "reddit": (
         "needs-key",

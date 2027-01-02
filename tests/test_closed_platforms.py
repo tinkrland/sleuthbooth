@@ -235,7 +235,7 @@ class TestMatrixAgrees(unittest.TestCase):
         for name in ("x", "snapchat", "reddit", "imessage"):
             self.assertIn(name, table)
             self.assertTrue(table[name]["implemented"])
-        self.assertEqual(registry.metered(), ["instagram", "snapchat", "tiktok", "x"])
+        self.assertEqual(registry.metered(), ["instagram", "lastfm", "snapchat", "tiktok", "x"])
         self.assertEqual(table["imessage"]["status"], "unavailable")
         self.assertFalse(table["imessage"]["reachable"])
 
