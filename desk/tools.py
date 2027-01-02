@@ -218,7 +218,9 @@ class IntakeDesk:
         }
 
     def pull_footprint(self, handle: str | None = None, sources: list[str] | None = None,
-                       fresh: bool = False) -> dict:
+                       fresh: bool = False, quiet_since: str | None = None) -> dict:
+        """collect, then report what the counters did. `quiet_since` is the caller's own claim about
+        when the subject last replied: with it, a counter that moved is the finding."""
         if not self.docket:
             handle = (handle or "").strip().lstrip("@")
             if not handle:
@@ -237,7 +239,7 @@ class IntakeDesk:
 
         tried = []
         if reused is None:
-            tried = collect_all(self.docket, subject, only=sources)
+            tried = collect_all(self.docket, subject, only=sources, quiet_since=quiet_since)
             self.memory.save(subject, self.docket, self.caller)
         identities = []
         for sig in self.docket.of("identity"):

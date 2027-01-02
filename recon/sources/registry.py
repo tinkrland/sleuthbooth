@@ -7,6 +7,7 @@ tools is worse than no receptionist at all.
 
 from __future__ import annotations
 
+import inspect
 import os
 
 from . import (bluesky, evidence, github, ghunt, imessage, instagram, lastfm, letterboxd, querit,
@@ -76,11 +77,15 @@ def metered() -> list[str]:
     return sorted(name for name, module in ADAPTERS.items() if getattr(module, "METERED", False))
 
 
-def collect_all(docket, handle: str, only: list[str] | None = None) -> list[str]:
+def collect_all(docket, handle: str, only: list[str] | None = None,
+                quiet_since: str | None = None) -> list[str]:
     """run every adapter that can take this handle. returns the sources tried.
 
     metered adapters are skipped unless named in `only` or SLEUTH_ALLOW_METERED is set, because a
     default that spends money on every intake is a trap, not a feature.
+
+    `quiet_since` is the caller's claim about when the subject last replied. only adapters that can
+    compare two readings take it, and an adapter that cannot is simply called without it.
     """
     allow_metered = os.environ.get("SLEUTH_ALLOW_METERED", "").strip().lower() in {"1", "true", "yes"}
     tried = []
@@ -94,7 +99,10 @@ def collect_all(docket, handle: str, only: list[str] | None = None) -> list[str]
                                  "SLEUTH_ALLOW_METERED=1")
             continue
         try:
-            adapter.collect(docket, handle)
+            if quiet_since and "quiet_since" in inspect.signature(adapter.collect).parameters:
+                adapter.collect(docket, handle, quiet_since=quiet_since)
+            else:
+                adapter.collect(docket, handle)
             tried.append(name)
         except Exception as exc:  # an adapter bug must never kill an intake call
             docket.blocked(name, f"adapter error: {exc}")

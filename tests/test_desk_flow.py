@@ -16,7 +16,8 @@ from desk.tools import IntakeDesk
 from recon.signals import Signal
 
 
-def _collect(docket, handle, only=None):
+def _collect(docket, handle, only=None, quiet_since=None):  # noqa: ARG001 - signature mirror
+    """stands in for registry.collect_all, so it must accept whatever the desk passes it."""
     docket.add(Signal("github", handle, "identity",
                       {"handle": handle, "name": "Tyler A", "location": "Leeds", "followers": 120},
                       f"https://github.com/{handle}"))

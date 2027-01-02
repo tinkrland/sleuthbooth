@@ -20,11 +20,14 @@ def main() -> int:
     parser.add_argument("--sources", help="comma separated subset")
     parser.add_argument("--brief", action="store_true", help="also render the situation report")
     parser.add_argument("--json", action="store_true", help="dump the raw docket")
+    parser.add_argument("--quiet-since", metavar="ISO",
+                        help="when the caller says the subject last replied; makes counter movement "
+                             "while quiet a finding instead of a number")
     args = parser.parse_args()
 
     docket = Docket(args.handle.strip().lstrip("@"))
     only = [s.strip() for s in args.sources.split(",")] if args.sources else None
-    tried = collect_all(docket, docket.subject, only=only)
+    tried = collect_all(docket, docket.subject, only=only, quiet_since=args.quiet_since)
 
     print(f"subject {docket.subject}  sources tried: {', '.join(tried)}")
     for sig in docket.signals:

@@ -136,6 +136,58 @@ class TestSnapchatDelta(unittest.TestCase):
         self.assertEqual(counters.load(self.file), {})
 
 
+class TestTheClaimReachesTheComparison(unittest.TestCase):
+    """the flag is useless if no entry point can carry the caller's claim to it."""
+
+    def setUp(self):
+        self.file = tempfile.mktemp(suffix=".json")
+        self.env = mock.patch.dict(os.environ, {"SLEUTH_COUNTERS_FILE": self.file}, clear=False)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        if os.path.exists(self.file):
+            os.unlink(self.file)
+
+    def test_registry_passes_it_only_to_adapters_that_take_it(self):
+        from recon.sources import registry
+
+        class Takes:
+            @staticmethod
+            def collect(docket, handle, quiet_since=None):
+                docket.add(__import__("recon.signals", fromlist=["Signal"]).Signal(
+                    "snapchat", handle, "counter_delta", {"quiet_since": quiet_since}, None, "partial", "x"))
+
+        class Refuses:
+            @staticmethod
+            def collect(docket, handle):
+                docket.add(__import__("recon.signals", fromlist=["Signal"]).Signal(
+                    "github", handle, "identity", {"handle": handle}, None, "confirmed", "x"))
+
+        with mock.patch.dict(registry.ADAPTERS, {"snapchat": Takes, "github": Refuses}, clear=False):
+            with mock.patch.object(registry, "available", return_value=["snapchat", "github"]):
+                docket = Docket("tyler")
+                registry.collect_all(docket, "tyler", quiet_since=QUIET)
+        self.assertEqual(docket.of("counter_delta")[0].observed["quiet_since"], QUIET)
+        self.assertEqual(docket.of("identity")[0].observed["handle"], "tyler")
+
+    def test_the_desk_tool_forwards_the_claim(self):
+        from desk.tools import IntakeDesk
+        from recon.signals import PARTIAL, Signal
+
+        def fake(docket, handle, only=None, quiet_since=None):
+            docket.add(Signal("snapchat", handle, "counter_delta",
+                              {"quiet_since": quiet_since, "comparable": True, "moved": ["story_snaps"],
+                               "deltas": {"story_snaps": 2}, "current": {}, "checked_at": "now"},
+                              None, PARTIAL, "story_snaps +2"))
+            return ["snapchat"]
+
+        desk = IntakeDesk()
+        with mock.patch("desk.tools.collect_all", side_effect=fake):
+            desk.pull_footprint(handle="tyler", sources=["snapchat"], quiet_since=QUIET)
+        self.assertEqual(desk.docket.of("counter_delta")[0].observed["quiet_since"], QUIET)
+
+
 class TestReportShowsIt(unittest.TestCase):
     def setUp(self):
         self.file = tempfile.mktemp(suffix=".json")

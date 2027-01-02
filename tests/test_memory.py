@@ -72,7 +72,7 @@ class TestDeskReuse(unittest.TestCase):
     def test_the_second_call_reuses_the_collection_instead_of_collecting(self):
         with tempfile.TemporaryDirectory() as root:
             desk = self._desk(root)
-            with mock.patch("desk.tools.collect_all", side_effect=lambda d, h, only=None: d.signals.extend(_docket().signals) or ["github"]):
+            with mock.patch("desk.tools.collect_all", side_effect=lambda d, h, only=None, quiet_since=None: d.signals.extend(_docket().signals) or ["github"]):
                 first = desk.pull_footprint(handle="tyler")
             self.assertNotIn("reused", first)
 
@@ -87,7 +87,7 @@ class TestDeskReuse(unittest.TestCase):
     def test_fresh_true_always_collects(self):
         with tempfile.TemporaryDirectory() as root:
             desk = self._desk(root)
-            with mock.patch("desk.tools.collect_all", side_effect=lambda d, h, only=None: d.signals.extend(_docket().signals) or ["github"]):
+            with mock.patch("desk.tools.collect_all", side_effect=lambda d, h, only=None, quiet_since=None: d.signals.extend(_docket().signals) or ["github"]):
                 desk.pull_footprint(handle="tyler")
                 again = desk.pull_footprint(handle="tyler", fresh=True)
             self.assertNotIn("reused", again)
@@ -95,7 +95,7 @@ class TestDeskReuse(unittest.TestCase):
     def test_caller_observations_survive_a_reuse(self):
         with tempfile.TemporaryDirectory() as root:
             desk = self._desk(root)
-            with mock.patch("desk.tools.collect_all", side_effect=lambda d, h, only=None: d.signals.extend(_docket().signals) or ["github"]):
+            with mock.patch("desk.tools.collect_all", side_effect=lambda d, h, only=None, quiet_since=None: d.signals.extend(_docket().signals) or ["github"]):
                 desk.pull_footprint(handle="tyler")
             desk.record_observation("he liked my story at 2am")
             again = self._desk(root)
