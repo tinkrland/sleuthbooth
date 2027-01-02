@@ -107,3 +107,26 @@ class TestTheEngineWorker(unittest.TestCase):
             out = worker.collect("SB-2", {"seed": "nobody", "handle": "nobody"}, None)
         self.assertEqual(out["signals"], [])
         self.assertEqual(out["audit"][0].status, "blocked")
+
+
+class TestAppleMusicLink(unittest.TestCase):
+    def test_a_linked_apple_music_account_is_recorded_as_a_fact(self):
+        linked = {**PROFILE, "item": {**PROFILE["item"], "appleMusicAuth": {"displayName": "jannis"}}}
+        with mock.patch.object(statsfm.net, "fetch",
+                               side_effect=lambda url, **kw: linked if "streams" not in url and "top" not in url else STREAMS):
+            d = Docket("spotify")
+            statsfm.collect(d, "spotify")
+        self.assertTrue(d.of("identity")[0].observed["apple_music_linked"])
+
+    def test_no_link_is_false_not_unknown(self):
+        with mock.patch.object(statsfm.net, "fetch", side_effect=lambda url, **kw: router(url)):
+            d = Docket("spotify")
+            statsfm.collect(d, "spotify")
+        self.assertFalse(d.of("identity")[0].observed["apple_music_linked"])
+
+    def test_audible_and_podcasts_are_named_refusals(self):
+        from recon.sources import registry
+        table = registry.status_table()
+        self.assertEqual(table["audible"]["status"], "unavailable")
+        self.assertEqual(table["podcasts"]["status"], "unavailable")
+        self.assertIn("episode", table["podcasts"]["why"] + registry.CAPABILITY["podcasts"][2])

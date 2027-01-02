@@ -10,8 +10,8 @@ from __future__ import annotations
 import inspect
 import os
 
-from . import (bluesky, discord, evidence, github, ghunt, imessage, instagram, lastfm, letterboxd,
-               querit,
+from . import (audible, bluesky, discord, evidence, github, ghunt, imessage, instagram, lastfm,
+               letterboxd, podcasts, querit,
                reddit, snapchat, statsfm, steam, tiktok, twitch, venmo, x)
 
 ADAPTERS = {
@@ -36,6 +36,8 @@ ADAPTERS = {
 # adapters that exist as a seam and cannot return data yet. they are registered separately
 # so collect_all never pretends to have looked, and so status_table() can still name them.
 SKELETONS = {
+    "audible": audible,
+    "podcasts": podcasts,
     "ghunt": ghunt,
     "venmo": venmo,
 }

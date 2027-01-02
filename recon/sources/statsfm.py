@@ -63,6 +63,7 @@ def lookup(handle: str) -> dict:
         "id": item.get("id"),
         "joined": item.get("createdAt"),
         "timezone": item.get("timezone"),
+        "apple_music_linked": bool(item.get("appleMusicAuth")),
         "plus": item.get("isPlus"),
         "pro": item.get("isPro"),
         "url": profile_url(handle),

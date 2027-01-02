@@ -70,6 +70,21 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "a script app at reddit.com/prefs/apps gives client_credentials reads of public comments. needs "
         "REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET",
     ),
+    "audible": (
+        "unavailable",
+        "nothing public",
+        "audible publishes no listening history, no library and no per-user api at all; amazon keeps "
+        "it behind an account session, so there is no public read to wire and no follower or review "
+        "surface that would stand in for one",
+    ),
+    "podcasts": (
+        "unavailable",
+        "nothing public",
+        "podcast listening is private by design: apple podcasts, pocket casts and overcast expose no "
+        "per-user activity, and stats.fm's streams carry music only (no episode fields). what does "
+        "surface is an episode inside a public spotify playlist, which needs the spotify key, and a "
+        "podcast appearance, which querit's web mentions already cover",
+    ),
     "venmo": (
         "unavailable",
         "payment ledger, transaction notes",
