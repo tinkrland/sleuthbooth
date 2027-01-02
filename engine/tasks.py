@@ -13,6 +13,7 @@ WORKER_MODULES = {
     "email_recon": "engine.workers.email_recon",
     "letterboxd": "engine.workers.letterboxd",
     "spotify": "engine.workers.spotify",
+    "streams": "engine.workers.streams",
     "social_diff": "engine.workers.social_diff",
     "vision": "engine.workers.vision",
     "forensics": "engine.workers.forensics",

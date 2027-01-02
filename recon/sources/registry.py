@@ -11,7 +11,7 @@ import inspect
 import os
 
 from . import (bluesky, evidence, github, ghunt, imessage, instagram, lastfm, letterboxd, querit,
-               reddit, snapchat, steam, tiktok, venmo, x)
+               reddit, snapchat, statsfm, steam, tiktok, venmo, x)
 
 ADAPTERS = {
     "github": github,
@@ -19,6 +19,7 @@ ADAPTERS = {
     "letterboxd": letterboxd,
     "steam": steam,
     "querit": querit,
+    "statsfm": statsfm,
     "reddit": reddit,
     "imessage": imessage,
     # metered: real, but they cost money per item and never run unless asked for

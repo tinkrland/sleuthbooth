@@ -28,6 +28,13 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "public playlists, listening telemetry",
         "client-credentials app required; user profile endpoint is inconsistent without user auth",
     ),
+    "statsfm": (
+        "live",
+        "recent spotify streams with utc end times, top artists",
+        "public stats.fm profile only, and keyless: someone who never linked their listening "
+        "account there has no profile, which is absence of opt-in and not evidence. this is the "
+        "third clock stage 3 wanted, without spotify keys",
+    ),
     "lastfm": (
         "needs-key",
         "profile totals, top artists and albums, scrobbling-since",

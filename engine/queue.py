@@ -20,7 +20,7 @@ from .store import store
 # inside a stage run in parallel.
 STAGES: list[list[str]] = [
     ["pivot"],
-    ["email_recon", "letterboxd", "spotify", "social_diff", "vision"],
+    ["email_recon", "letterboxd", "spotify", "streams", "social_diff", "vision"],
     # stage 3 correlates what stages 1 and 2 already brought back, so it can only run
     # once their signals are in the dossier. it makes no network calls of its own.
     ["forensics"],
