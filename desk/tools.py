@@ -15,6 +15,7 @@ from brief.render import render
 from recon import identity
 from recon.signals import Docket
 from recon.sources import CAPABILITY, collect_all, evidence
+from roster import Registry, roster_if_present
 from .memory import Memory
 
 TOOL_SPECS = [
@@ -178,6 +179,76 @@ TOOL_SPECS = [
     {
         "type": "function",
         "function": {
+            "name": "open_docket",
+            "description": "Open this caller's docket: every target on it, which are active, which are muted, and what the desk already concluded about each. Use at the start of a repeat call, or when they ask who they have asked about before.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "add_target",
+            "description": "Put a name on the caller's docket with whatever handles they have for him. Idempotent: the same label twice is the same target.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string", "description": "the name the caller uses for him, e.g. joshua"},
+                    "handles": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "handles, emails or numbers the caller knows for him",
+                    },
+                    "why": {"type": "string", "description": "one line of context, in their words"},
+                },
+                "required": ["label"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "target_profile",
+            "description": "What the desk already has on one target: every case filed, what it scored, what the caller told us. Read this before collecting on someone who is already on the docket.",
+            "parameters": {
+                "type": "object",
+                "properties": {"label": {"type": "string", "description": "the name on the docket"}},
+                "required": ["label"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "mute_target",
+            "description": "Take a target off the active board because the caller is not asking about them anymore. Keeps the file, the cases and the notes. Call only when they say someone is over.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string"},
+                    "why": {"type": "string", "description": "their words for why, e.g. 'over since october'"},
+                },
+                "required": ["label"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "unmute_target",
+            "description": "Put a muted target back on the active board. Nothing is re-collected: the file never went anywhere.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string"},
+                    "why": {"type": "string", "description": "their words for why, e.g. 'he is back'"},
+                },
+                "required": ["label"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "file_briefing",
             "description": "Write the finished situation report to disk and return its path plus the assessment paragraph. Call once, at the end of the intake.",
             "parameters": {"type": "object", "properties": {}},
@@ -191,7 +262,8 @@ BRIEF_DIR = os.environ.get("SLEUTH_BRIEF_DIR", "briefings")
 class IntakeDesk:
     """one call, one docket, one caller. state lives here and nowhere else."""
 
-    def __init__(self, brief_dir: str = BRIEF_DIR, memory: Memory | None = None, caller: str = "local"):
+    def __init__(self, brief_dir: str = BRIEF_DIR, memory: Memory | None = None, caller: str = "local",
+                 roster: Registry | None = None):
         self.docket: Docket | None = None
         self.context: str = ""
         self.flags: list[dict] = []
@@ -200,6 +272,7 @@ class IntakeDesk:
         self.caller = caller or "local"
         self.memory = memory if memory is not None else Memory()
         self.reused: dict | None = None
+        self._roster = roster
 
     # ---- tool implementations ------------------------------------------------
     def open_case(self, handle: str, context: str = "") -> dict:
@@ -209,13 +282,17 @@ class IntakeDesk:
         self.reused = None
         prior = [c for c in self.memory.prior_cases(self.caller) if c.get("subject") == handle]
         self.memory.remember_caller(self.caller, handle, context)
-        return {
+        opened = {
             "case_open": True,
             "subject": handle,
             "reachable_sources": _reachable(),
             "prior_cases_on_this_subject": len(prior),
             "last_asked": prior[0]["at"] if prior else None,
         }
+        docket = self._docket_context(handle)
+        if docket:
+            opened["docket"] = docket
+        return opened
 
     def pull_footprint(self, handle: str | None = None, sources: list[str] | None = None,
                        fresh: bool = False, quiet_since: str | None = None) -> dict:
@@ -396,7 +473,138 @@ class IntakeDesk:
 
     def recall_prior(self) -> dict:
         cases = self.memory.prior_cases(self.caller)
-        return {"caller": self.caller, "count": len(cases), "prior_cases": cases}
+        result: dict = {"caller": self.caller, "count": len(cases), "prior_cases": cases}
+        registry = self._roster or roster_if_present()
+        board = registry.docket(self.caller) if registry is not None else None
+        if board:
+            result["docket"] = {
+                "active": [t["label"] for t in board["targets"]["active"]],
+                "muted": [t["label"] for t in board["targets"]["muted"]],
+                "closed": [t["label"] for t in board["targets"]["closed"]],
+                "counts": board["counts"],
+                "note": "the docket is the long memory. the snapshot cache above expires in minutes.",
+            }
+        return result
+
+    # ---- the docket ----------------------------------------------------------
+    @property
+    def roster(self) -> Registry:
+        """the front desk's paperwork. opened on first use, never on import."""
+        if self._roster is None:
+            self._roster = Registry()
+        return self._roster
+
+    def _target_line(self, target: dict) -> dict:
+        return {
+            "target": target["label"],
+            "status": target["status"],
+            "why": target["status_note"] or None,
+            "handles": target["aliases"],
+            "checks": target["checks"],
+            "last_checked": target["last_checked"],
+            "last_score": target["last_score"],
+            "last_band": target["last_band"],
+        }
+
+    def _docket_context(self, handle: str) -> dict | None:
+        """what this caller's docket already holds for this handle, if they have one.
+
+        reads without creating. a first-time caller should not have a client file opened on them
+        because they said a name, and a case that was never filed on a docket must not make one.
+        """
+        registry = self._roster or roster_if_present()
+        if registry is None:
+            return None
+        client = registry.client(self.caller)
+        if client is None:
+            return None
+        registry.touch(self.caller, subject=handle)
+        target = registry.target(client["client_id"], handle)
+        if target is None:
+            return {
+                "known_client": client["client_id"],
+                "calls_before": client["calls"],
+                "target": None,
+                "note": "this caller has a docket. this handle is not on it.",
+            }
+        profile = registry.profile(target["target_id"])
+        return {
+            "known_client": client["client_id"],
+            "calls_before": client["calls"],
+            "target": self._target_line(target),
+            "prior_cases": len(profile["cases"]),
+            "last_note": profile["notes"][0]["body"] if profile["notes"] else None,
+            "summary": profile["summary"],
+        }
+
+    def open_docket(self) -> dict:
+        """the board: active, muted, closed. muting is a change of attention, not of fact."""
+        self.roster.touch(self.caller, subject="docket opened")
+        board = self.roster.docket(self.caller)
+        return {
+            "client": board["client"]["client_id"],
+            "calls_before": max(0, board["client"]["calls"] - 1),
+            "active": [self._target_line(t) for t in board["targets"]["active"]],
+            "muted": [self._target_line(t) for t in board["targets"]["muted"]],
+            "closed": [self._target_line(t) for t in board["targets"]["closed"]],
+            "counts": board["counts"],
+            "last_call": board["last_call"],
+            "note": "muted means the caller stopped asking about them. the file, the cases and the"
+                    " notes are still there, and unmuting costs nothing.",
+        }
+
+    def add_target(self, label: str, handles: list[str] | None = None, why: str = "") -> dict:
+        target = self.roster.add_target(self.caller, label, aliases=handles or [], note=why)
+        board = self.roster.docket(self.caller)
+        return {
+            "added": target["label"],
+            "status": target["status"],
+            "handles": target["aliases"],
+            "target_id": target["target_id"],
+            "docket": board["counts"],
+            "note": "the docket is not a collection. pull_footprint is what collects.",
+        }
+
+    def target_profile(self, label: str) -> dict:
+        target = self.roster.target(self.caller, label)
+        if target is None:
+            return {"error": f"nothing on file for {label}",
+                    "on_the_docket": [t["label"] for t in self.roster.targets(self.caller)]}
+        profile = self.roster.profile(target["target_id"])
+        return {
+            "target": target["label"],
+            "status": target["status"],
+            "why": target["status_note"] or None,
+            "handles": target["aliases"],
+            "summary": profile["summary"],
+            "cases": profile["cases"][:5],
+            "notes": profile["notes"][:5],
+            "status_history": profile["status_history"][-3:],
+            "note": "case ids older than 24h point at dossiers the engine has already dropped."
+                    " the verdict survives. the evidence does not, by design.",
+        }
+
+    def mute_target(self, label: str, why: str = "") -> dict:
+        return self._set_status(label, "muted", why, "muted")
+
+    def unmute_target(self, label: str, why: str = "") -> dict:
+        return self._set_status(label, "active", why, "unmuted")
+
+    def _set_status(self, label: str, status: str, why: str, verb: str) -> dict:
+        target = self.roster.target(self.caller, label)
+        if target is None:
+            return {"error": f"no target {label} on this docket",
+                    "on_the_docket": [t["label"] for t in self.roster.targets(self.caller)]}
+        updated = self.roster.set_status(target["target_id"], status, why)
+        profile = self.roster.profile(updated["target_id"])
+        return {
+            verb: updated["label"],
+            "status": updated["status"],
+            "why": why or None,
+            "cases_kept": len(profile["cases"]),
+            "notes_kept": len(profile["notes"]),
+            "note": "the file stays. this changes what the desk is watching, not what it found.",
+        }
 
     def flag_signal(self, headline: str, why: str = "") -> dict:
         self.flags.append({"headline": headline, "why": why, "source": "desk"})

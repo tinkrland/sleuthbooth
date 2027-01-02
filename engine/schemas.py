@@ -31,6 +31,13 @@ class StartRequest(BaseModel):
         default=None,
         description="handle the caller has already confirmed as the subject; other handles stay as candidates",
     )
+    client_id: str | None = Field(
+        default=None, description="the caller's account, so the case lands on their docket"
+    )
+    target: str | None = Field(
+        default=None,
+        description="which target on that docket this case is about: a label or any handle already on file",
+    )
 
 
 class Entity(BaseModel):
@@ -125,6 +132,9 @@ class StartResponse(BaseModel):
     dispatched: list[str]
     surface: Surface
     poll: str
+    filed: dict[str, Any] | None = Field(
+        default=None, description="the docket target this case was filed on, when the caller named one"
+    )
 
 
 class IntelResponse(BaseModel):

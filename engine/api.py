@@ -16,6 +16,8 @@ from fastapi.responses import JSONResponse
 from recon.sources import CAPABILITY, status_table
 
 from . import config, queue
+from .desk_api import file_new_case
+from .desk_api import router as desk_router
 from .persistence.graph import graph
 from .schemas import (CaseStatus, Dossier, IntelResponse, Progress, StartRequest, StartResponse,
                       Surface)
@@ -23,6 +25,7 @@ from .store import store
 from .workers import surface as surface_worker
 
 app = FastAPI(title="thesleuthbooth engine", version="0.1", docs_url="/docs")
+app.include_router(desk_router)
 
 SLUG = re.compile(r"[^a-z0-9]+")
 
@@ -126,6 +129,10 @@ def start_case(request: StartRequest) -> StartResponse:
 
     store().mutate(case_id, stamp)
 
+    # a case that names a client and a target lands on that docket immediately, at score null,
+    # and synthesis fills the verdict in. the dossier still expires; the docket line does not.
+    filed = file_new_case(request.client_id, request.target, case_id, seed)
+
     return StartResponse(
         case_id=case_id,
         status="running",
@@ -133,6 +140,7 @@ def start_case(request: StartRequest) -> StartResponse:
         dispatched=dispatched,
         surface=surface,
         poll=f"/api/cases/{case_id}/intel",
+        filed=filed,
     )
 
 

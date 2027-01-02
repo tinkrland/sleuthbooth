@@ -103,6 +103,35 @@ pipeline (pivot, then email recon and the collectors, then synthesis), determini
 `python3 -m engine.demo torvalds --depth surface`. measured latency and the stage contracts are in
 the module docstrings under `engine/`.
 
+### the docket
+
+a case expires in 24 hours. the docket does not, because a client is not a case.
+
+every caller has a client record, a call log, and a board of targets. each target carries a status
+(active, muted, closed), the handles the desk has seen for them, every case ever filed on them with
+its verdict and date, and the things the caller said in their own words. the dossier still
+evaporates on schedule; the profile keeps the verdict, the date and the signal count, and says out
+loud that the evidence is gone.
+
+muting is not deletion. "aron is over" takes him off the active board and leaves his file, his cases
+and his notes exactly where they were, because a change of attention is not a finding. unmuting
+costs nothing and re-collects nothing.
+
+```
+python3 -m roster.cli clients                      # who has rung the desk
+python3 -m roster.cli add emma joshua --alias josh_92 --note "the one from hinge"
+python3 -m roster.cli docket emma                  # active 2, muted 1, and what each last scored
+python3 -m roster.cli mute emma aron --why "over since october"
+python3 -m roster.cli profile emma joshua          # cases, verdicts, notes, status history
+```
+
+over http the engine serves the same paperwork under `/api/desk`: the clients, `/who?alias=` for the
+number that just rang, the docket, the targets, the notes. `POST /api/cases/start` takes an optional
+`client_id` and `target`, so a case opened from someone's board files itself on the way in and
+synthesis writes the verdict back on the way out. the voice desk gets `open_docket`, `add_target`,
+`target_profile`, `mute_target` and `unmute_target`, so a caller can say "aron is over" once and not
+have to say it again next week. it lives in `.state/roster.sqlite3` (`SLEUTH_ROSTER_DB`).
+
 the honest capability matrix is code, not prose: `recon/sources/capability.py`, served at
 `/api/capabilities`. what each source actually returns, probed: [research/SOURCES.md](research/SOURCES.md).
 what to put a phone number on: [research/VOICE_STACK.md](research/VOICE_STACK.md). the scoring

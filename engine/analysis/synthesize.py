@@ -58,7 +58,26 @@ def synthesize(case_id: str) -> dict | None:
     )
 
     store().save(dossier)
+    _update_docket(case_id, dossier, score)
     return dossier.model_dump()
+
+
+def _update_docket(case_id: str, dossier, score) -> None:
+    """carry the verdict onto every docket that filed this case.
+
+    the dossier is still the only place the evidence lives, and it still expires in 24h. what
+    survives is the line on the client's docket: which case, what it scored, how many signals,
+    from which sources. enough for the desk to say "you had him at 41 in october" without
+    keeping the file that says why.
+    """
+    from roster import roster_if_present
+
+    registry = roster_if_present()
+    if registry is None:
+        return
+    for target_id in registry.targets_for_case(case_id):
+        registry.update_case(target_id, case_id, score=score.value, band=score.band,
+                             status=dossier.status, signals=len(dossier.signals))
 
 
 EMBEDDING_DIMS = 384
