@@ -27,6 +27,7 @@ CLOCKED = {
     "temporal_cooccurrence": "letterboxd",
     "playlist_telemetry": "spotify",
     "stream_telemetry": "statsfm",
+    "listening": "discord",
 }
 
 
@@ -89,6 +90,10 @@ def timeline(signals) -> list[dict]:
                 at = parse_ts(stream.get("at"))
                 if at:
                     events.append(_event(source, TARGET, at, kind, stream.get("track")))
+        elif kind == "listening":
+            at = parse_ts(observed.get("started_at"))
+            if at:
+                events.append(_event(source, TARGET, at, kind, observed.get("track")))
         elif kind == "playlist_telemetry":
             for item in observed.get("sample") or []:
                 at = parse_ts(item.get("added_at"))

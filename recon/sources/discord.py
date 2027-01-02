@@ -31,7 +31,9 @@ WIDGET = "https://discord.com/api/guilds"
 EPOCH_MS = 1420070400000  # discord's own epoch, 2015-01-01
 WHY = (
     "discord publishes no presence: this reads lanyard, which only answers for someone who joined "
-    "its public server, and a guild widget anonymises ids so it cannot confirm a person"
+    "its public server, and a guild widget anonymises ids so it cannot confirm a person. a spotify "
+    "account connected to discord does surface here as a listening clock with a start time, which "
+    "needs no spotify key, though only while a check runs and only for a lanyard member"
 )
 
 
@@ -46,6 +48,32 @@ def snowflake_created(discord_id: str) -> str | None:
     except (TypeError, ValueError):
         return None
     return dt.datetime.fromtimestamp(stamp / 1000, dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _spotify(raw: dict | None) -> dict | None:
+    """discord's spotify activity, which is the cheapest listening clock there is.
+
+    when a spotify account is connected to discord, the client publishes what is playing as rich
+    presence, and lanyard republishes it: track, artists, album, album art and the start time. no
+    spotify key is involved, and a podcast episode arrives in the same three fields with no type
+    marker, so an episode is legible as listening but not provably an episode.
+
+    both spellings are read because the payload has carried `song`/`artist` as well as the
+    `track`/`artists` pair, and a wrong key here would silently say "listening to nothing".
+    """
+    if not raw:
+        return None
+    artists = raw.get("artists") or ([raw["artist"]] if raw.get("artist") else [])
+    start = (raw.get("timestamps") or {}).get("start")
+    return {
+        "track": raw.get("track") or raw.get("song"),
+        "artists": [a for a in artists if a],
+        "album": raw.get("album"),
+        "art": raw.get("album_art_url"),
+        "track_id": raw.get("track_id"),
+        "started_at": (dt.datetime.fromtimestamp(start / 1000, dt.timezone.utc).isoformat(timespec="seconds")
+                       if isinstance(start, (int, float)) else None),
+    }
 
 
 def _activity(raw: dict) -> dict:
@@ -85,10 +113,7 @@ def lookup(discord_id: str) -> dict:
         "devices": [name for name in ("web", "desktop", "mobile", "embedded", "vr")
                     if data.get(f"active_on_discord_{name}")],
         "activities": [_activity(a) for a in (data.get("activities") or [])],
-        "spotify": ({"track": (data.get("spotify") or {}).get("song"),
-                     "artist": (data.get("spotify") or {}).get("artist"),
-                     "album": (data.get("spotify") or {}).get("album")}
-                    if data.get("listening_to_spotify") else None),
+        "spotify": _spotify(data.get("spotify")) if data.get("listening_to_spotify") else None,
         "url": f"https://discord.com/users/{user.get('id') or discord_id}",
     }
 
@@ -124,7 +149,8 @@ def collect(docket: Docket, handle: str, quiet_since: str | None = None) -> None
     texts += [a.get("state") for a in profile["activities"]]
     texts += [a.get("details") for a in profile["activities"]]
     if profile["spotify"]:
-        texts += [profile["spotify"].get("track"), profile["spotify"].get("artist")]
+        texts += [profile["spotify"].get("track"), profile["spotify"].get("album")]
+        texts += profile["spotify"].get("artists") or []
     hits = watchlist.scan(texts=[t for t in texts if t])
 
     observed = {
@@ -138,6 +164,12 @@ def collect(docket: Docket, handle: str, quiet_since: str | None = None) -> None
         observed["online_at_check"] = profile["status"] in ("online", "idle", "dnd")
     if hits:
         observed["watchlist"] = hits
+    if profile["spotify"]:
+        listen = {**profile["spotify"], "playlist": None}
+        docket.add(Signal(NAME, docket.subject, "listening", listen, profile["url"], CONFIRMED,
+                          "spotify connected to discord: what is playing is public through the opt-in "
+                          "presence, and started_at is when it began"))
+
     docket.add(Signal(NAME, docket.subject, "activity", observed, profile["url"],
                       CONFIRMED if profile["status"] != "offline" else PARTIAL,
                       "presence is opt-in through lanyard; a 404 means not monitored, never offline"))
