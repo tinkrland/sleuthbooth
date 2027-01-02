@@ -23,6 +23,14 @@ KEYWORDS = (
     "post-wall", "post wall", "briffault", "sperm wars", "roastie", "chadlite",
 )
 
+# names, because a stream title or a discord activity says "Andrew Tate" far more often than it
+# says "hypergamy". kept as phrases so "tate" alone cannot fire on a surname.
+CREATOR_PHRASES = (
+    "andrew tate", "tristan tate", "sneako", "fresh and fit", "freshandfit", "myron gaines",
+    "pearl davis", "just pearly things", "pearly things", "rollo tomassi", "coach greg adams",
+    "better bachelor", "rich cooper", "kevin samuels",
+)
+
 TWITCH_LOGINS = frozenset({
     "andrewtate", "tatespeech", "sneako", "freshandfit", "myrongaines", "pearlythings",
     "justpearlythings", "coachgregadams", "betterbachelor", "richcooper", "rollotomassi",
@@ -63,7 +71,7 @@ def twitch_hits(logins) -> list[str]:
 def text_hits(texts) -> list[str]:
     """phrases that only this corner of the internet uses. one hit is a hit; say which."""
     blob = " ".join(str(t or "").lower() for t in texts or [])
-    return sorted({word for word in KEYWORDS if word in blob})
+    return sorted({word for word in (*KEYWORDS, *CREATOR_PHRASES) if word in blob})
 
 
 def scan(subreddits=None, handles=None, logins=None, texts=None) -> dict:

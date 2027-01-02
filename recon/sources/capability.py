@@ -36,11 +36,13 @@ CAPABILITY: dict[str, tuple[str, str, str]] = {
         "viewer list, so 'he was watching X' has no route here and only his own channel is a statement",
     ),
     "discord": (
-        "unavailable",
-        "nothing public",
-        "no public api for a person's servers or presence: a bot must be installed in the guild, user "
-        "oauth needs his consent, and server-discovery listings say nothing about a member. an email "
-        "cannot be resolved to a discord account either, since holehe's 23 sites do not include it",
+        "live",
+        "opt-in presence: status, current activity, spotify track, devices",
+        "discord itself publishes no presence: presence lives on the gateway, and reaching it needs a "
+        "bot in the same guild or a user token, which is against the terms. so this reads lanyard, "
+        "which answers only for someone who joined its public server, and a 404 there means not "
+        "monitored rather than offline. a linked twitch or youtube shows up as a streaming activity, "
+        "never as watch history, and guild widgets anonymise ids so they describe a room, not a person",
     ),
     "statsfm": (
         "live",

@@ -57,9 +57,11 @@ class TestTheRefusalsAreNamed(unittest.TestCase):
         self.assertIn("viewer", why)
         self.assertIn("graphql", why)
 
-    def test_discord_is_a_refusal_not_a_route(self):
+    def test_discord_is_reachable_only_through_an_opt_in(self):
         from recon.sources import registry
         table = registry.status_table()
-        self.assertEqual(table["discord"]["status"], "unavailable")
-        self.assertFalse(table["discord"]["reachable"])
-        self.assertIn("holehe", table["discord"]["why"])
+        self.assertEqual(table["discord"]["status"], "live")
+        self.assertIn("lanyard", table["discord"]["why"])
+        self.assertIn("nobody else is visible", table["discord"]["why"])
+        from recon.sources import capability
+        self.assertIn("anonymise", capability.CAPABILITY["discord"][2])

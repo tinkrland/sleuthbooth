@@ -22,6 +22,7 @@ ADAPTERS = {
     "querit": querit,
     "statsfm": statsfm,
     "twitch": twitch,
+    "discord": discord,
     "reddit": reddit,
     "imessage": imessage,
     # metered: real, but they cost money per item and never run unless asked for
@@ -37,7 +38,6 @@ ADAPTERS = {
 SKELETONS = {
     "ghunt": ghunt,
     "venmo": venmo,
-    "discord": discord,
 }
 
 # sources that are not platforms and take no handle: caller-supplied material. they are
