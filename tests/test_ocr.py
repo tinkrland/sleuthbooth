@@ -109,3 +109,31 @@ class TestTheAlarmReadsThePicture(unittest.TestCase):
 
         _, evidence = threat_score._consumption(Fake())
         self.assertTrue(any("hypergamy" in line for line in evidence))
+
+
+class TestTesseractIsTheFreeRoute(unittest.TestCase):
+    """the local binary costs nothing per image, so it is tried before any provider."""
+
+    def test_it_is_preferred_when_the_binary_exists(self):
+        with mock.patch.object(ocr, "tesseract", return_value="/usr/bin/tesseract"):
+            self.assertEqual(ocr.available()["route"], "tesseract")
+
+    def test_small_text_is_enlarged_and_greyscaled_before_reading(self):
+        from PIL import Image
+
+        with mock.patch.object(ocr, "tesseract", return_value="/usr/bin/tesseract"):
+            prepared = ocr._prepare(Image.new("RGB", (400, 200), "white"))
+        self.assertEqual(prepared.mode, "L")
+        self.assertEqual(prepared.width, 1200)
+
+    @unittest.skipUnless(__import__("shutil").which("tesseract"), "no tesseract binary here")
+    def test_a_meme_is_read_verbatim_with_its_word_gaps(self):
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGB", (640, 200), "white")
+        ImageDraw.Draw(image).text((30, 80), "THE WALL IS REAL", fill="black")
+        buffer = __import__("io").BytesIO()
+        image.save(buffer, "PNG")
+        out = ocr.transcribe(buffer.getvalue(), "image/png")
+        self.assertEqual(out["route"], "tesseract")
+        self.assertIn("THE WALL IS REAL", out["text"])

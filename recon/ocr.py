@@ -66,6 +66,24 @@ def _fetch(url: str, timeout: int = 25) -> tuple[bytes, str] | None:
     return raw, mime
 
 
+def _prepare(image):
+    """greyscale and enlarge before reading.
+
+    a meme's text is usually set small and thin over a busy frame, and tesseract loses the word
+    gaps first: "THE WALL IS REAL" comes back as "THEWALLIS REAL" at native size. doubling the
+    pixels costs milliseconds and keeps the spaces, which is the difference between a phrase the
+    watchlist can match and a word salad it cannot.
+    """
+    from PIL import Image
+
+    image = image.convert("L")
+    if image.width < 1200:
+        image = image.resize((image.width * 3, image.height * 3), Image.LANCZOS)
+    elif image.width > 2400:
+        image = image.resize((image.width // 2, image.height // 2), Image.LANCZOS)
+    return image
+
+
 def _clean(text: str) -> str:
     text = _PREAMBLE.sub("", " ".join(str(text or "").split()))
     if not text or text.strip().upper().startswith("NO_TEXT"):
@@ -84,7 +102,10 @@ def transcribe(raw: bytes, mime: str = "image/jpeg", timeout: int = 60) -> dict:
             from PIL import Image
 
             pytesseract.pytesseract.tesseract_cmd = binary
-            text = _clean(pytesseract.image_to_string(Image.open(io.BytesIO(raw))))
+            # psm 6 is "one block of text", which is what a meme is: the default page segmentation
+            # treats the gaps between lines as columns and starts welding words together
+            text = _clean(pytesseract.image_to_string(_prepare(Image.open(io.BytesIO(raw))),
+                                                     config="--psm 6"))
             return {"text": text, "route": "tesseract", "refusal": None}
         except Exception as exc:
             local = f"tesseract failed: {type(exc).__name__}"
