@@ -17,6 +17,7 @@ NO_KEYS = {
     "VISION_BASE_URL": "", "VISION_API_KEY": "", "VISION_API_KEY_2": "",
     "NEBIUS_API_KEY": "", "NEBIUS_STATIC_KEY_ID": "", "NEBIUS_STATIC_KEY_SECRET": "",
     "SLEUTH_VISION_MODEL": "",
+    "BACKBOARD_TOKEN": "", "SLEUTH_BACKBOARD_PROVIDER": "", "SLEUTH_BACKBOARD_MODEL": "",
 }
 
 
@@ -188,6 +189,13 @@ class TestFallthrough(unittest.TestCase):
         with mock.patch.dict(os.environ, env(VISION_BASE_URL="https://api.groq.com/openai/v1",
                                              VISION_API_KEY_2="gsk"), clear=False):
             self.assertEqual(vision.configured()["provider"], "openai")
+
+    def test_backboard_sits_between_mistral_and_the_generic_provider(self):
+        with mock.patch.dict(os.environ, env(GEMINI_API_KEY="g", MISTRAL_API_KEY="m", BACKBOARD_TOKEN="b",
+                                            VISION_BASE_URL="http://x", VISION_API_KEY="k",
+                                            NEBIUS_API_KEY="n"), clear=False):
+            self.assertEqual([r["provider"] for r in vision.routes()],
+                             ["gemini", "mistral", "backboard", "openai", "nebius"])
 
     def test_the_routes_are_ordered_cheapest_first(self):
         with mock.patch.dict(os.environ, env(GEMINI_API_KEY="g", MISTRAL_API_KEY="m", NEBIUS_API_KEY="n",

@@ -62,7 +62,8 @@ class TestAttachment(unittest.TestCase):
     def test_no_vision_key_means_filed_but_not_read(self):
         with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "", "GEMINI_API_KEY": "", "GEMINI_API_KEY_2": "",
                                           "MISTRAL_API_KEY": "", "MISTRAL_API_KEY_2": "", "VISION_BASE_URL": "",
-                                          "VISION_API_KEY": "", "VISION_API_KEY_2": "", "SLEUTH_VISION_MODEL": ""},
+                                          "VISION_API_KEY": "", "VISION_API_KEY_2": "", "SLEUTH_VISION_MODEL": "",
+                                          "BACKBOARD_TOKEN": ""},
                              clear=False):
             result = evidence.read_image(__file__)
         self.assertFalse(result["read"])
@@ -111,6 +112,7 @@ class TestFiling(unittest.TestCase):
             path = fh.name
         try:
             with mock.patch.dict(os.environ, {"NEBIUS_API_KEY": "", "GEMINI_API_KEY": "",
+                                              "MISTRAL_API_KEY": "", "BACKBOARD_TOKEN": "",
                                               "SLEUTH_VISION_MODEL": ""}, clear=False):
                 sig = evidence.file_evidence(Docket("tyler"), "she sent me this", path=path)
             self.assertTrue(sig.observed["attachment"]["exists"])

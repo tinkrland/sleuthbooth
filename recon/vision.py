@@ -11,6 +11,7 @@ guess. that is the same rule as the capability matrix: an unconfigured eye is re
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import pathlib
@@ -38,6 +39,11 @@ def _key(*names: str) -> str:
     return ""
 
 
+BACKBOARD_BASE = "https://app.backboard.io/api"
+DEFAULT_BACKBOARD_PROVIDER = "anthropic"
+DEFAULT_BACKBOARD_MODEL = "claude-haiku-4-5-20251001"
+
+
 def routes() -> list[dict]:
     """every provider the environment could reach, cheapest first.
 
@@ -51,6 +57,10 @@ def routes() -> list[dict]:
         found.append({"provider": "gemini", "model": model or DEFAULT_GEMINI_MODEL})
     if _key("MISTRAL_API_KEY", "MISTRAL_API_KEY_2"):
         found.append({"provider": "mistral", "base": MISTRAL_BASE, "model": model or DEFAULT_MISTRAL_MODEL})
+    if _key("BACKBOARD_TOKEN"):
+        found.append({"provider": "backboard", "base": BACKBOARD_BASE,
+                      "llm": os.environ.get("SLEUTH_BACKBOARD_PROVIDER") or DEFAULT_BACKBOARD_PROVIDER,
+                      "model": model or os.environ.get("SLEUTH_BACKBOARD_MODEL") or DEFAULT_BACKBOARD_MODEL})
     if _key("VISION_BASE_URL") and _key("VISION_API_KEY", "VISION_API_KEY_2"):
         found.append({"provider": "openai", "base": _key("VISION_BASE_URL").rstrip("/"),
                       "model": model or DEFAULT_OPENAI_MODEL})
@@ -80,6 +90,34 @@ def _refusal(provider: str, exc: Exception) -> str:
     return f"{provider} failed: {type(exc).__name__}"
 
 
+# a key that answered 401/402/403 will answer the same way for every later image in the process, so
+# one refusal is enough to stop paying for it on each of the six posts a scan reads. the refusal is
+# still reported; it just is not repeated as a request.
+_DEAD: dict[str, str] = {}
+_CACHE = False
+
+
+@contextlib.contextmanager
+def session():
+    """inside this, a dead key is remembered for the rest of the run. outside it, every call is
+    independent, so nothing a caller does to one image changes what the next one tries."""
+    global _CACHE
+    was, _CACHE = _CACHE, True
+    try:
+        yield
+    finally:
+        _CACHE = was
+        _DEAD.clear()
+
+
+def _is_dead(state: dict) -> bool:
+    return _CACHE and state["provider"] in _DEAD
+
+
+def dead() -> dict[str, str]:
+    return dict(_DEAD)
+
+
 def complete(raw: bytes, mime: str, prompt: str, timeout: int = 60) -> dict:
     """send one image and one prompt, walking the providers until one can actually answer.
 
@@ -91,12 +129,18 @@ def complete(raw: bytes, mime: str, prompt: str, timeout: int = 60) -> dict:
     if not found:
         return {"read": False, **dict(NO_KEY)}
     encoded = base64.b64encode(raw).decode()
-    refusals: list[str] = []
+    refusals: list[str] = ([f"{name}: skipped, refused earlier ({why})" for name, why in _DEAD.items()]
+                           if _CACHE else [])
     for state in found:
+        if _is_dead(state):
+            continue
         try:
             text = _dispatch(state, encoded, mime, prompt, timeout)
         except Exception as exc:  # noqa: BLE001 - any provider failure is a refusal, not a crash
-            refusals.append(_refusal(state["provider"], exc))
+            detail = _refusal(state["provider"], exc)
+            refusals.append(detail)
+            if _CACHE and isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 402, 403):
+                _DEAD[state["provider"]] = f"{exc.code}"
             continue
         if text.strip():
             return {"read": True, "provider": state["provider"], "model": state["model"],
@@ -111,6 +155,8 @@ def _dispatch(state: dict, encoded: str, mime: str, prompt: str, timeout: int) -
     provider = state["provider"]
     if provider == "gemini":
         return _gemini(state["model"], encoded, mime, prompt, timeout)
+    if provider == "backboard":
+        return _backboard(state, encoded, mime, prompt, timeout)
     if provider == "mistral":
         return _chat(MISTRAL_BASE, _key("MISTRAL_API_KEY", "MISTRAL_API_KEY_2"), state["model"],
                      encoded, mime, prompt, timeout)
@@ -157,6 +203,33 @@ def _gemini(model: str, encoded: str, mime: str, prompt: str, timeout: int) -> s
 
 
 GATED = ("free tier", "billing", "subscription", "budget", "payment", "quota")
+
+
+def _backboard(state: dict, encoded: str, mime: str, prompt: str, timeout: int) -> str:
+    """one gateway over many providers, so the model is a parameter rather than another key.
+
+    the image is sent as a real file part because that is what the endpoint reads; it also creates
+    a thread per call, which is isolation rather than clutter: an ocr of one subject never shares
+    memory with another.
+    """
+    boundary = "----sleuth" + base64.b16encode(os.urandom(8)).decode()
+    raw = base64.b64decode(encoded)
+    fields = {"content": prompt, "llm_provider": state["llm"], "model_name": state["model"]}
+    body = b""
+    for name, value in fields.items():
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n"
+                 f"{value}\r\n").encode()
+    ext = (mime.split("/")[-1] or "png").replace("jpeg", "jpg")
+    body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; "
+             f"filename=\"image.{ext}\"\r\nContent-Type: {mime}\r\n\r\n").encode()
+    body += raw + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(
+        f"{state['base']}/threads/messages", data=body,
+        headers={"X-API-Key": _key("BACKBOARD_TOKEN"),
+                 "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8", "replace"))
+    return str(payload.get("content") or "")
 
 
 def _hint(detail: str) -> str:

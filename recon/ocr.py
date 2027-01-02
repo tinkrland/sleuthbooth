@@ -14,6 +14,7 @@ else, because a description is not evidence and cannot be matched against a lexi
 from __future__ import annotations
 
 import mimetypes
+import re
 import shutil
 import urllib.request
 
@@ -23,9 +24,12 @@ from .net import BROWSER_UA
 PROMPT = (
     "Transcribe every word visible in this image, verbatim, in reading order. Include meme text, "
     "stickers, overlaid captions, signs and watermarks. No description, no commentary, no "
-    "translation, no punctuation you cannot see. If the image contains no text at all, reply "
-    "exactly: NO_TEXT"
+    "translation, no punctuation you cannot see. Reply with the transcription alone: no preamble, "
+    "no labels, no quotation marks. If the image contains no text at all, reply exactly: NO_TEXT"
 )
+_PREAMBLE = re.compile(
+    r"^(?:based on (?:the )?image|here (?:is|are)|the (?:image|picture) (?:contains|says)|"
+    r"transcription|text(?: in the image)?)\b[^:\n]{0,80}:\s*", re.I)
 MAX_BYTES = 6 * 1024 * 1024
 MAX_CHARS = 400
 
@@ -63,7 +67,7 @@ def _fetch(url: str, timeout: int = 25) -> tuple[bytes, str] | None:
 
 
 def _clean(text: str) -> str:
-    text = " ".join(str(text or "").split())
+    text = _PREAMBLE.sub("", " ".join(str(text or "").split()))
     if not text or text.strip().upper().startswith("NO_TEXT"):
         return ""
     return text[:MAX_CHARS]
@@ -120,7 +124,8 @@ def scan(posts: list[dict], limit: int = 6, url_key: str = "media_url") -> dict:
         if not url:
             continue
         out["checked"] += 1
-        read = from_url(url)
+        with vision.session():  # one dead key must not cost a request per post
+            read = from_url(url)
         if read.get("text"):
             out["found"] += 1
             out["texts"].append({"at": post.get("at") or post.get("timestamp"), "url": url,
