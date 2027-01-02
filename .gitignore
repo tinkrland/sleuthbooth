@@ -1,0 +1,12 @@
+.cache/
+briefings/
+__pycache__/
+*.pyc
+.env
+.state/
+
+# spec lives in the conversation, not the repo
+spec.md
+spec-backend.md
+# local-only: the template is not published, the ignore list is
+.env.example
